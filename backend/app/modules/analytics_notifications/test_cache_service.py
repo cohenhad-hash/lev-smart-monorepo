@@ -1,24 +1,38 @@
 import unittest
+from unittest.mock import Mock
 
+from .dashboard_mocks import load_dashboard_data
 from .service import analytics_notifications_cache_service
 
 
 class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.key = "task-207-test-key"
+        self.key = "task-208-dashboard-test-key"
         analytics_notifications_cache_service.delete(self.key)
 
     def tearDown(self) -> None:
         analytics_notifications_cache_service.delete(self.key)
 
-    def test_set_exists_and_get_successfully(self) -> None:
-        analytics_notifications_cache_service.set(self.key, {"result": "cached"})
+    def test_dashboard_data_is_loaded_once_then_returned_from_cache(self) -> None:
+        self.assertFalse(analytics_notifications_cache_service.exists(self.key))
+        loader = Mock(wraps=load_dashboard_data)
 
-        self.assertTrue(analytics_notifications_cache_service.exists(self.key))
-        self.assertEqual(
-            analytics_notifications_cache_service.get(self.key),
-            {"result": "cached"},
+        first_result = analytics_notifications_cache_service.get_dashboard_data(
+            self.key,
+            loader,
         )
+
+        loader.assert_called_once_with()
+        self.assertEqual(first_result, load_dashboard_data())
+        self.assertTrue(analytics_notifications_cache_service.exists(self.key))
+
+        second_result = analytics_notifications_cache_service.get_dashboard_data(
+            self.key,
+            loader,
+        )
+
+        loader.assert_called_once_with()
+        self.assertEqual(second_result, first_result)
 
     def test_missing_key_is_not_found(self) -> None:
         missing_key = f"{self.key}-missing"

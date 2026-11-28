@@ -30,6 +30,21 @@ class AnalyticsNotificationsCacheService:
         analytics_cache.set(key, value)
         return value
 
+    def get_dashboard_data(
+        self,
+        key: str,
+        loader: Callable[[], Any],
+        ttl_seconds: Optional[int] = None,
+    ) -> Any:
+        if self.exists(key):
+            cached_data = self.get(key)
+            if cached_data is not None:
+                return cached_data
+
+        data = loader()
+        self.set(key, data, ttl_seconds=ttl_seconds)
+        return data
+
     def health_status(self) -> Dict[str, Any]:
         return analytics_cache.status()
 
