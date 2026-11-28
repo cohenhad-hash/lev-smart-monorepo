@@ -82,6 +82,21 @@ class InMemoryTTLCache:
                 return None
             return entry.value
 
+    def exists(self, key: str) -> bool:
+        if not self.enabled:
+            return False
+
+        now = time.monotonic()
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return False
+            if entry.expires_at <= now:
+                del self._entries[key]
+                self._expired_entries_removed += 1
+                return False
+            return True
+
     def set(self, key: str, value: Any, ttl_seconds: Optional[int] = None) -> None:
         if not self.enabled:
             return

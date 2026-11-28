@@ -9,6 +9,9 @@ class AnalyticsNotificationsCacheService:
     def get(self, key: str) -> Optional[Any]:
         return analytics_cache.get(key)
 
+    def exists(self, key: str) -> bool:
+        return analytics_cache.exists(key)
+
     def set(self, key: str, value: Any, ttl_seconds: Optional[int] = None) -> None:
         analytics_cache.set(key, value, ttl_seconds=ttl_seconds)
 
