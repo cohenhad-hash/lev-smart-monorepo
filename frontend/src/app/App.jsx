@@ -21,7 +21,7 @@ export default function App() {
           </Route>
           {/* Keep old links working */}
           <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
-          <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />`
+          <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>
