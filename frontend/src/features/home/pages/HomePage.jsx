@@ -14,7 +14,16 @@ export default function HomePage() {
           <span className="eyebrow"><span className="eyebrow-dot" /> סביבת הלמידה שלך</span>
           <h1>הלמידה שלך.<br /><span>בדרך חכמה יותר.</span></h1>
           <p>ברוכים הבאים ל־LEV Smart – המקום שבו כלים חכמים עוזרים לכם ללמוד, להתארגן ולהתקדם.</p>
-          <Link to="/chat" className="primary-button"><span>מתחילים לדבר עם עוזר ה־AI</span><span>←</span></Link>
+          <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+            <Link to="/student-dashboard" className="primary-button">
+              <span>כניסה ללוח הבקרה לסטודנט</span>
+              <span>←</span>
+            </Link>
+            <Link to="/chat" className="primary-button">
+              <span>מתחילים לדבר עם עוזר ה־AI</span>
+              <span>←</span>
+            </Link>
+          </div>
         </div>
         <div className="hero-art" aria-hidden="true">
           <div className="orbit orbit-one" /><div className="orbit orbit-two" />
