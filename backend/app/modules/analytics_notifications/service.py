@@ -21,6 +21,10 @@ class AnalyticsNotificationsCacheService:
     def delete(self, key: str) -> None:
         analytics_cache.delete(key)
 
+    def invalidate_dashboard_data(self, key: str) -> None:
+        """Invalidate one dashboard cache entry after its source data changes."""
+        self.delete(key)
+
     def clear(self) -> None:
         analytics_cache.clear()
 

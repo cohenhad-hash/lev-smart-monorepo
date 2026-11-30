@@ -51,6 +51,45 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
         self.assertFalse(analytics_notifications_cache_service.exists(missing_key))
         self.assertIsNone(analytics_notifications_cache_service.get(missing_key))
 
+    def test_delete_removes_only_the_requested_key(self) -> None:
+        unrelated_key = f"{self.key}-unrelated"
+        self.addCleanup(analytics_notifications_cache_service.delete, unrelated_key)
+        analytics_notifications_cache_service.set(self.key, "selected-value")
+        analytics_notifications_cache_service.set(unrelated_key, "unrelated-value")
+
+        analytics_notifications_cache_service.delete(self.key)
+
+        self.assertIsNone(analytics_notifications_cache_service.get(self.key))
+        self.assertEqual(
+            analytics_notifications_cache_service.get(unrelated_key),
+            "unrelated-value",
+        )
+
+    def test_dashboard_update_invalidates_only_related_cache_data(self) -> None:
+        unrelated_key = f"{self.key}-unrelated"
+        self.addCleanup(analytics_notifications_cache_service.delete, unrelated_key)
+        loader = Mock(side_effect=["stale-value", "fresh-value"])
+        analytics_notifications_cache_service.set(unrelated_key, "unrelated-value")
+
+        self.assertEqual(
+            analytics_notifications_cache_service.get_dashboard_data(self.key, loader),
+            "stale-value",
+        )
+
+        analytics_notifications_cache_service.invalidate_dashboard_data(self.key)
+
+        self.assertFalse(analytics_notifications_cache_service.exists(self.key))
+        self.assertIsNone(analytics_notifications_cache_service.get(self.key))
+        self.assertEqual(
+            analytics_notifications_cache_service.get(unrelated_key),
+            "unrelated-value",
+        )
+        self.assertEqual(
+            analytics_notifications_cache_service.get_dashboard_data(self.key, loader),
+            "fresh-value",
+        )
+        self.assertEqual(loader.call_count, 2)
+
     def test_expired_dashboard_data_is_reloaded_and_cached_with_new_ttl(self) -> None:
         analytics_notifications_cache_service.set_default_ttl(5)
         current_time = [100.0]
