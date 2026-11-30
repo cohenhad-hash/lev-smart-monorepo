@@ -4,6 +4,17 @@ import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
+from .constants import (
+    ANALYTICS_CACHE_ENABLED_ENV_VAR,
+    ANALYTICS_CACHE_MAX_ENTRIES_ENV_VAR,
+    ANALYTICS_CACHE_TTL_SECONDS_ENV_VAR,
+    DEFAULT_ANALYTICS_CACHE_ENABLED,
+    DEFAULT_ANALYTICS_CACHE_MAX_ENTRIES,
+    DEFAULT_ANALYTICS_CACHE_TTL_SECONDS,
+    MIN_ANALYTICS_CACHE_MAX_ENTRIES,
+    MIN_ANALYTICS_CACHE_TTL_SECONDS,
+)
+
 
 def _get_int_setting(name: str, default: int, minimum: int) -> int:
     raw_value = os.getenv(name)
@@ -49,19 +60,30 @@ class InMemoryTTLCache:
         enabled: Optional[bool] = None,
     ) -> None:
         self.enabled = (
-            _get_bool_setting("ANALYTICS_CACHE_ENABLED", True)
+            _get_bool_setting(
+                ANALYTICS_CACHE_ENABLED_ENV_VAR,
+                DEFAULT_ANALYTICS_CACHE_ENABLED,
+            )
             if enabled is None
             else enabled
         )
         self.ttl_seconds = (
-            _get_int_setting("ANALYTICS_CACHE_TTL_SECONDS", 300, 1)
+            _get_int_setting(
+                ANALYTICS_CACHE_TTL_SECONDS_ENV_VAR,
+                DEFAULT_ANALYTICS_CACHE_TTL_SECONDS,
+                MIN_ANALYTICS_CACHE_TTL_SECONDS,
+            )
             if ttl_seconds is None
-            else max(ttl_seconds, 1)
+            else max(ttl_seconds, MIN_ANALYTICS_CACHE_TTL_SECONDS)
         )
         self.max_entries = (
-            _get_int_setting("ANALYTICS_CACHE_MAX_ENTRIES", 500, 1)
+            _get_int_setting(
+                ANALYTICS_CACHE_MAX_ENTRIES_ENV_VAR,
+                DEFAULT_ANALYTICS_CACHE_MAX_ENTRIES,
+                MIN_ANALYTICS_CACHE_MAX_ENTRIES,
+            )
             if max_entries is None
-            else max(max_entries, 1)
+            else max(max_entries, MIN_ANALYTICS_CACHE_MAX_ENTRIES)
         )
         self._entries: Dict[str, _CacheEntry] = {}
         self._lock = threading.RLock()
@@ -101,7 +123,11 @@ class InMemoryTTLCache:
         if not self.enabled:
             return
 
-        effective_ttl = max(ttl_seconds, 1) if ttl_seconds is not None else self.ttl_seconds
+        effective_ttl = (
+            max(ttl_seconds, MIN_ANALYTICS_CACHE_TTL_SECONDS)
+            if ttl_seconds is not None
+            else self.ttl_seconds
+        )
         expires_at = time.monotonic() + effective_ttl
 
         with self._lock:
@@ -115,6 +141,9 @@ class InMemoryTTLCache:
                 del self._entries[oldest_key]
 
             self._entries[key] = _CacheEntry(value=value, expires_at=expires_at)
+
+    def set_default_ttl(self, ttl_seconds: int) -> None:
+        self.ttl_seconds = max(ttl_seconds, MIN_ANALYTICS_CACHE_TTL_SECONDS)
 
     def delete(self, key: str) -> None:
         with self._lock:

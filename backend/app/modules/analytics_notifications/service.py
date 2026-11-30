@@ -15,6 +15,9 @@ class AnalyticsNotificationsCacheService:
     def set(self, key: str, value: Any, ttl_seconds: Optional[int] = None) -> None:
         analytics_cache.set(key, value, ttl_seconds=ttl_seconds)
 
+    def set_default_ttl(self, ttl_seconds: int) -> None:
+        analytics_cache.set_default_ttl(ttl_seconds)
+
     def delete(self, key: str) -> None:
         analytics_cache.delete(key)
 

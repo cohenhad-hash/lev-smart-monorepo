@@ -1,6 +1,13 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from . import cache as cache_module
+from .cache import InMemoryTTLCache
+from .constants import (
+    ANALYTICS_CACHE_ENABLED_ENV_VAR,
+    ANALYTICS_CACHE_MAX_ENTRIES_ENV_VAR,
+    ANALYTICS_CACHE_TTL_SECONDS_ENV_VAR,
+)
 from .dashboard_mocks import load_dashboard_data
 from .service import analytics_notifications_cache_service
 
@@ -8,12 +15,16 @@ from .service import analytics_notifications_cache_service
 class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
     def setUp(self) -> None:
         self.key = "task-208-dashboard-test-key"
+        self.original_ttl = analytics_notifications_cache_service.health_status()[
+            "ttl_seconds"
+        ]
         analytics_notifications_cache_service.delete(self.key)
 
     def tearDown(self) -> None:
         analytics_notifications_cache_service.delete(self.key)
+        analytics_notifications_cache_service.set_default_ttl(self.original_ttl)
 
-    def test_dashboard_data_is_loaded_once_then_returned_from_cache(self) -> None:
+    def test_dashboard_data_is_returned_from_cache_before_ttl_expires(self) -> None:
         self.assertFalse(analytics_notifications_cache_service.exists(self.key))
         loader = Mock(wraps=load_dashboard_data)
 
@@ -40,19 +51,131 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
         self.assertFalse(analytics_notifications_cache_service.exists(missing_key))
         self.assertIsNone(analytics_notifications_cache_service.get(missing_key))
 
-    def test_expired_key_is_removed_and_not_found(self) -> None:
-        analytics_notifications_cache_service.set(
-            self.key,
-            "expires-now",
-            ttl_seconds=1,
+    def test_expired_dashboard_data_is_reloaded_and_cached_with_new_ttl(self) -> None:
+        analytics_notifications_cache_service.set_default_ttl(5)
+        current_time = [100.0]
+        loader = Mock(side_effect=["first-value", "fresh-value"])
+
+        with patch.object(
+            cache_module.time,
+            "monotonic",
+            side_effect=lambda: current_time[0],
+        ):
+            first_result = analytics_notifications_cache_service.get_dashboard_data(
+                self.key,
+                loader,
+            )
+            current_time[0] = 104.0
+            cached_result = analytics_notifications_cache_service.get_dashboard_data(
+                self.key,
+                loader,
+            )
+
+            self.assertEqual(first_result, "first-value")
+            self.assertEqual(cached_result, "first-value")
+            loader.assert_called_once_with()
+
+            current_time[0] = 105.0
+            fresh_result = analytics_notifications_cache_service.get_dashboard_data(
+                self.key,
+                loader,
+            )
+
+            self.assertEqual(fresh_result, "fresh-value")
+            self.assertEqual(loader.call_count, 2)
+            self.assertEqual(
+                analytics_notifications_cache_service.get(self.key),
+                "fresh-value",
+            )
+
+            current_time[0] = 109.9
+            self.assertEqual(
+                analytics_notifications_cache_service.get_dashboard_data(
+                    self.key,
+                    loader,
+                ),
+                "fresh-value",
+            )
+            self.assertEqual(loader.call_count, 2)
+
+    def test_default_ttl_can_be_changed_system_wide(self) -> None:
+        analytics_notifications_cache_service.set_default_ttl(12)
+
+        self.assertEqual(
+            analytics_notifications_cache_service.health_status()[
+                "ttl_seconds"
+            ],
+            12,
         )
 
-        import time
+    def test_environment_cache_settings_are_used_when_cache_is_created(self) -> None:
+        environment = {
+            ANALYTICS_CACHE_ENABLED_ENV_VAR: "false",
+            ANALYTICS_CACHE_TTL_SECONDS_ENV_VAR: "42",
+            ANALYTICS_CACHE_MAX_ENTRIES_ENV_VAR: "17",
+        }
+        with patch.dict("os.environ", environment):
+            cache = InMemoryTTLCache()
 
-        time.sleep(1.1)
+        status = cache.status()
+        self.assertFalse(status["cache_enabled"])
+        self.assertEqual(status["ttl_seconds"], 42)
+        self.assertEqual(status["max_entries"], 17)
 
-        self.assertFalse(analytics_notifications_cache_service.exists(self.key))
-        self.assertIsNone(analytics_notifications_cache_service.get(self.key))
+    def test_per_call_ttl_overrides_the_system_default(self) -> None:
+        analytics_notifications_cache_service.set_default_ttl(10)
+        set_key = f"{self.key}-set-ttl"
+        dashboard_key = f"{self.key}-dashboard-ttl"
+        self.addCleanup(analytics_notifications_cache_service.delete, set_key)
+        self.addCleanup(analytics_notifications_cache_service.delete, dashboard_key)
+        current_time = [200.0]
+        loader = Mock(side_effect=["initial-value", "fresh-value"])
+
+        with patch.object(
+            cache_module.time,
+            "monotonic",
+            side_effect=lambda: current_time[0],
+        ):
+            analytics_notifications_cache_service.set(
+                set_key,
+                "custom-ttl-value",
+                ttl_seconds=2,
+            )
+            current_time[0] = 201.9
+            self.assertEqual(
+                analytics_notifications_cache_service.get(set_key),
+                "custom-ttl-value",
+            )
+            current_time[0] = 202.0
+            self.assertIsNone(analytics_notifications_cache_service.get(set_key))
+
+            current_time[0] = 300.0
+            self.assertEqual(
+                analytics_notifications_cache_service.get_dashboard_data(
+                    dashboard_key,
+                    loader,
+                    ttl_seconds=2,
+                ),
+                "initial-value",
+            )
+            current_time[0] = 301.9
+            self.assertEqual(
+                analytics_notifications_cache_service.get_dashboard_data(
+                    dashboard_key,
+                    loader,
+                ),
+                "initial-value",
+            )
+            current_time[0] = 302.0
+            self.assertEqual(
+                analytics_notifications_cache_service.get_dashboard_data(
+                    dashboard_key,
+                    loader,
+                ),
+                "fresh-value",
+            )
+
+        self.assertEqual(loader.call_count, 2)
 
 
 if __name__ == "__main__":
