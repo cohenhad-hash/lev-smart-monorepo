@@ -1,6 +1,10 @@
+import logging
 from typing import Any, Callable, Dict, Optional
 
 from .cache import analytics_cache
+
+
+logger = logging.getLogger(__name__)
 
 
 class AnalyticsNotificationsCacheService:
@@ -29,13 +33,7 @@ class AnalyticsNotificationsCacheService:
         analytics_cache.clear()
 
     def get_or_set(self, key: str, factory: Callable[[], Any]) -> Any:
-        cached_value = analytics_cache.get(key)
-        if cached_value is not None:
-            return cached_value
-
-        value = factory()
-        analytics_cache.set(key, value)
-        return value
+        return self.get_dashboard_data(key, factory)
 
     def get_dashboard_data(
         self,
@@ -43,13 +41,25 @@ class AnalyticsNotificationsCacheService:
         loader: Callable[[], Any],
         ttl_seconds: Optional[int] = None,
     ) -> Any:
-        if self.exists(key):
+        try:
             cached_data = self.get(key)
+        except Exception:
+            logger.warning(
+                "Dashboard cache read failed; falling back to the data loader.",
+                exc_info=True,
+            )
+        else:
             if cached_data is not None:
                 return cached_data
 
         data = loader()
-        self.set(key, data, ttl_seconds=ttl_seconds)
+        try:
+            self.set(key, data, ttl_seconds=ttl_seconds)
+        except Exception:
+            logger.warning(
+                "Dashboard cache write failed; returning freshly loaded data.",
+                exc_info=True,
+            )
         return data
 
     def health_status(self) -> Dict[str, Any]:

@@ -1,3 +1,4 @@
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -45,6 +46,37 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
         loader.assert_called_once_with()
         self.assertEqual(second_result, first_result)
 
+    def test_cache_miss_loads_and_caches_dashboard_data(self) -> None:
+        loader = Mock(return_value={"dashboard": "fresh-data"})
+
+        self.assertFalse(analytics_notifications_cache_service.exists(self.key))
+
+        result = analytics_notifications_cache_service.get_dashboard_data(
+            self.key,
+            loader,
+        )
+
+        self.assertEqual(result, {"dashboard": "fresh-data"})
+        loader.assert_called_once_with()
+        self.assertEqual(analytics_notifications_cache_service.get(self.key), result)
+
+    def test_dashboard_data_load_completes_under_one_point_five_seconds(self) -> None:
+        start_time = time.perf_counter()
+
+        dashboard_data = analytics_notifications_cache_service.get_dashboard_data(
+            self.key,
+            load_dashboard_data,
+        )
+
+        elapsed_seconds = time.perf_counter() - start_time
+
+        self.assertTrue(dashboard_data)
+        self.assertLess(
+            elapsed_seconds,
+            1.5,
+            f"Dashboard load took {elapsed_seconds:.3f} seconds.",
+        )
+
     def test_missing_key_is_not_found(self) -> None:
         missing_key = f"{self.key}-missing"
 
@@ -89,6 +121,56 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
             "fresh-value",
         )
         self.assertEqual(loader.call_count, 2)
+
+    def test_disabled_cache_falls_back_to_loader(self) -> None:
+        loader = Mock(return_value="loaded-with-cache-disabled")
+
+        with patch.object(cache_module.analytics_cache, "enabled", False):
+            result = analytics_notifications_cache_service.get_dashboard_data(
+                self.key,
+                loader,
+            )
+
+        self.assertEqual(result, "loaded-with-cache-disabled")
+        loader.assert_called_once_with()
+
+    def test_cache_read_failure_falls_back_to_loader(self) -> None:
+        loader = Mock(return_value="loaded-after-read-failure")
+
+        with self.assertLogs(level="WARNING"):
+            with patch.object(
+                cache_module.analytics_cache,
+                "get",
+                side_effect=RuntimeError("cache unavailable"),
+            ):
+                result = analytics_notifications_cache_service.get_dashboard_data(
+                    self.key,
+                    loader,
+                )
+
+        self.assertEqual(result, "loaded-after-read-failure")
+        loader.assert_called_once_with()
+
+    def test_cache_write_failure_does_not_discard_loaded_data(self) -> None:
+        loader = Mock(return_value="loaded-after-write-failure")
+
+        with self.assertLogs(level="WARNING"):
+            with patch.object(
+                cache_module.analytics_cache,
+                "get",
+                return_value=None,
+            ), patch.object(
+                cache_module.analytics_cache,
+                "set",
+                side_effect=RuntimeError("cache unavailable"),
+            ):
+                result = analytics_notifications_cache_service.get_dashboard_data(
+                    self.key,
+                    loader,
+                )
+
+        self.assertEqual(result, "loaded-after-write-failure")
+        loader.assert_called_once_with()
 
     def test_expired_dashboard_data_is_reloaded_and_cached_with_new_ttl(self) -> None:
         analytics_notifications_cache_service.set_default_ttl(5)
