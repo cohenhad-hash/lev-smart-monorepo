@@ -1,6 +1,14 @@
 ﻿import os
 from google import genai
 
+from .file_processor import process_assignment_file
+from .repository import (
+    Role,
+    SubmissionFileRecord,
+    submission_repository,
+)
+from .schemas import FileMetadataResponse
+
 
 async def generate_response(message: str) -> str:
     api_key = os.getenv("GOOGLE_API_KEY")
@@ -27,3 +35,53 @@ async def generate_response(message: str) -> str:
     )
 
     return response.text or "No response generated."
+
+
+def _to_metadata_response(record: SubmissionFileRecord) -> FileMetadataResponse:
+    return FileMetadataResponse(
+        file_id=record.file_id,
+        file_name=record.file_name,
+        file_size=record.file_size,
+        file_type=record.file_type,
+        student_id=record.student_id,
+        assignment_id=record.assignment_id,
+        uploaded_at=record.uploaded_at,
+    )
+
+
+def store_submission_file(
+    *,
+    filename: str,
+    content: bytes,
+    student_id: str,
+    assignment_id: str,
+    actor_id: str,
+    actor_role: Role,
+) -> FileMetadataResponse:
+    processed = process_assignment_file(filename, content)
+
+    record = submission_repository.save_submission_file(
+        filename=processed.filename,
+        content_type=processed.mime_type,
+        raw_bytes=processed.raw_bytes,
+        student_id=student_id,
+        assignment_id=assignment_id,
+        actor_role=actor_role,
+        actor_id=actor_id,
+    )
+
+    return _to_metadata_response(record)
+
+
+def retrieve_submission_metadata(
+    *,
+    file_id: str,
+    actor_id: str,
+    actor_role: Role,
+) -> FileMetadataResponse:
+    record = submission_repository.get_submission_file(
+        file_id=file_id,
+        actor_id=actor_id,
+        actor_role=actor_role,
+    )
+    return _to_metadata_response(record)
