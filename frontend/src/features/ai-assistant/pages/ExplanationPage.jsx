@@ -10,25 +10,46 @@ export default function ExplanationPage() {
   const [result, setResult] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [canRetry, setCanRetry] = useState(false);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  async function requestExplanation() {
+    if (isLoading) return;
+
+    const trimmedSubmission = submissionText.trim();
+    const trimmedRubric = rubricExpectation.trim();
+    const trimmedFeedback = feedback.trim();
+
     setError("");
+    setCanRetry(false);
 
-    if (!submissionText.trim() || !rubricExpectation.trim() || !feedback.trim()) {
-      return setError("צריך למלא את שלושת השדות.");
+    if (!trimmedSubmission || !trimmedRubric || !trimmedFeedback) {
+      setError("צריך למלא את שלושת השדות.");
+      return;
     }
 
     setIsLoading(true);
     setResult(null);
     try {
-      const explanation = await explainFeedback({ submissionText, rubricExpectation, feedback });
+      const explanation = await explainFeedback({
+        submissionText: trimmedSubmission,
+        rubricExpectation: trimmedRubric,
+        feedback: trimmedFeedback,
+      });
       setResult(explanation);
     } catch (requestError) {
-      setError(requestError.message);
+      setError(
+        requestError?.message ||
+          "לא הצלחנו ליצור הסבר כרגע. ייתכן שיש תקלה זמנית בשירות."
+      );
+      setCanRetry(true);
     } finally {
       setIsLoading(false);
     }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    await requestExplanation();
   }
 
   return (
@@ -60,7 +81,24 @@ export default function ExplanationPage() {
             value={feedback} onChange={(event) => setFeedback(event.target.value)} disabled={isLoading} />
         </label>
 
-        {error && <div className="evaluation-error" role="alert"><span>{error}</span></div>}
+        {error && (
+          <div className="evaluation-error explanation-error" role="alert">
+            <div className="explanation-error-copy">
+              {canRetry && <strong>יצירת ההסבר נכשלה</strong>}
+              <span>{error}</span>
+            </div>
+            {canRetry && (
+              <button
+                type="button"
+                className="explanation-retry-button"
+                onClick={requestExplanation}
+                disabled={isLoading}
+              >
+                נסי שוב
+              </button>
+            )}
+          </div>
+        )}
 
         <button type="submit" className="evaluate-submit" disabled={isLoading}>
           {isLoading ? "מכינים הסבר..." : "קבלת הסבר ←"}
