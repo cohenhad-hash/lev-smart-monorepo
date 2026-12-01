@@ -1,6 +1,6 @@
-﻿import json
+import json
 
-from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, Header, HTTPException, Request, UploadFile
 
 from .schemas import (
     ChatRequest,
@@ -14,7 +14,12 @@ from .service import (
     retrieve_submission_metadata,
     store_submission_file,
 )
-from .file_processor import process_assignment_file, FileProcessingError
+from .file_processor import (
+    FileProcessingError,
+    FileSizeExceededError,
+    InsecureTransportError,
+    process_assignment_file,
+)
 from .evaluation_service import (
     evaluate_assignment,
     EvaluationConfigurationError,
@@ -102,11 +107,13 @@ async def evaluate(
     status_code=201,
 )
 async def upload_submission(
+    request: Request,
     file: UploadFile = File(...),
     student_id: str = Form(...),
     assignment_id: str = Form(...),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+    x_forwarded_proto: str | None = Header(default=None, alias="X-Forwarded-Proto"),
 ):
     actor_id, actor_role = _resolve_mock_actor(
         x_user_id=x_user_id,
@@ -122,9 +129,16 @@ async def upload_submission(
             assignment_id=assignment_id.strip(),
             actor_id=actor_id,
             actor_role=actor_role,
+            scheme=request.url.scheme,
+            host=request.url.hostname or "",
+            x_forwarded_proto=x_forwarded_proto,
         )
-    except FileProcessingError as e:
+    except InsecureTransportError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except FileSizeExceededError as e:
+        raise HTTPException(status_code=413, detail=str(e))
+    except FileProcessingError as e:
+        raise HTTPException(status_code=415, detail=str(e))
     except AccessDeniedError as e:
         raise HTTPException(status_code=403, detail=str(e))
     except Exception:

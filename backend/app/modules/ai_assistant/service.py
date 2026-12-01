@@ -1,7 +1,7 @@
-﻿import os
+import os
 from google import genai
 
-from .file_processor import process_assignment_file
+from .file_processor import process_assignment_file, validate_submission_upload
 from .repository import (
     Role,
     SubmissionFileRecord,
@@ -57,8 +57,17 @@ def store_submission_file(
     assignment_id: str,
     actor_id: str,
     actor_role: Role,
+    scheme: str = "https",
+    host: str = "localhost",
+    x_forwarded_proto: str | None = "https",
 ) -> FileMetadataResponse:
-    processed = process_assignment_file(filename, content)
+    processed = validate_submission_upload(
+        filename=filename,
+        content=content,
+        scheme=scheme,
+        host=host,
+        x_forwarded_proto=x_forwarded_proto,
+    )
 
     record = submission_repository.save_submission_file(
         filename=processed.filename,
