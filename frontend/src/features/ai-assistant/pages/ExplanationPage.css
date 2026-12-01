@@ -1,0 +1,31 @@
+.explanation-form { display: grid; gap: 18px; }
+
+.explanation-title { margin: 6px 0 10px; color: var(--navy); font-size: 22px; }
+
+.explanation-text { margin: 0; color: #34425b; font-size: 14px; line-height: 1.9; white-space: pre-wrap; }
+
+.explanation-location { margin-top: 18px; }
+
+.explanation-location strong { color: #53617a; font-size: 12px; }
+
+.explanation-location blockquote {
+  margin: 8px 0 0;
+  padding: 11px 14px;
+  border-right: 4px solid var(--blue);
+  border-radius: 8px;
+  background: #edf1ff;
+  color: var(--navy);
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
+
+.explanation-no-location {
+  margin: 18px 0 0;
+  padding: 11px 14px;
+  border: 1px dashed #d5dbe8;
+  border-radius: 8px;
+  color: #66738a;
+  font-size: 12px;
+}
