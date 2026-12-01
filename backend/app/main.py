@@ -17,3 +17,4 @@ def health_check():
 
 from app.modules.ai_assistant.router import router as ai_router
 app.include_router(ai_router)
+
