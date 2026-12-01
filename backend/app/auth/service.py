@@ -2,17 +2,26 @@ import os
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
+from pathlib import Path
+from uuid import UUID
 
+from dotenv import load_dotenv
 from postgrest.exceptions import APIError
 from pwdlib import PasswordHash
 from supabase import Client, create_client
 
 from app.auth.schemas import RegistrationRequest
 
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+
 password_hash = PasswordHash.recommended()
 
 
 class EmailAlreadyRegisteredError(Exception):
+    pass
+
+
+class UserNotFoundError(Exception):
     pass
 
 
@@ -53,3 +62,35 @@ def register_user(registration: RegistrationRequest) -> dict:
         raise UserStoreError("Supabase could not create the user.") from error
 
     return {key: value for key, value in user.items() if key != "passwordHash"}
+
+
+def assign_user_role(user_id: UUID, new_role: str) -> dict:
+    client = _get_supabase_client()
+    user_id_str = str(user_id)
+
+    try:
+        existing = (
+            client.table("users")
+            .select("id")
+            .eq("id", user_id_str)
+            .execute()
+        )
+        if not existing.data:
+            raise UserNotFoundError(f"User {user_id_str} not found.")
+
+        result = (
+            client.table("users")
+            .update({"role": new_role})
+            .eq("id", user_id_str)
+            .execute()
+        )
+    except UserNotFoundError:
+        raise
+    except APIError as error:
+        raise UserStoreError("Supabase could not update the user's role.") from error
+
+    if not result.data:
+        raise UserNotFoundError(f"User {user_id_str} not found.")
+
+    updated_user = result.data[0]
+    return {key: value for key, value in updated_user.items() if key != "passwordHash"}

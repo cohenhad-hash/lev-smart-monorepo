@@ -1,9 +1,16 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.auth.schemas import RegisteredUser, RegistrationRequest
+from app.auth.schemas import (
+    RegisteredUser,
+    RegistrationRequest,
+    RoleAssignmentRequest,
+    RoleAssignmentResponse,
+)
 from app.auth.service import (
     EmailAlreadyRegisteredError,
+    UserNotFoundError,
     UserStoreError,
+    assign_user_role,
     register_user,
 )
 
@@ -27,4 +34,24 @@ def register(registration: RegistrationRequest) -> RegisteredUser:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="User registration is currently unavailable.",
+        ) from error
+
+
+@router.patch(
+    "/role",
+    response_model=RoleAssignmentResponse,
+    status_code=status.HTTP_200_OK,
+)
+def update_user_role(payload: RoleAssignmentRequest) -> RoleAssignmentResponse:
+    try:
+        return assign_user_role(payload.userId, payload.role)
+    except UserNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found.",
+        ) from error
+    except UserStoreError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Role assignment is currently unavailable.",
         ) from error
