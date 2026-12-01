@@ -1,0 +1,42 @@
+.role-selector {
+  display: grid;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.role-selector__label {
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.role-selector__control,
+.role-selector__value {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: #17233b;
+  font: inherit;
+}
+
+.role-selector__control {
+  cursor: pointer;
+}
+
+.role-selector__control:focus-visible {
+  outline: 3px solid #a8b8ff;
+  outline-offset: 3px;
+}
+
+.role-selector__state {
+  margin: 0;
+  color: #7b879b;
+  font-size: 13px;
+}
+
+.role-selector__state--error {
+  color: #b42318;
+}
