@@ -1,6 +1,15 @@
 import os
+from functools import lru_cache
+from pathlib import Path
 
-import httpx
+from dotenv import load_dotenv
+from postgrest.exceptions import APIError
+from pwdlib import PasswordHash
+from supabase import Client, create_client
+
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+
+_password_hash = PasswordHash.recommended()
 
 
 class InvalidCredentialsError(Exception):
@@ -11,41 +20,57 @@ class AuthProviderUnavailableError(Exception):
     pass
 
 
-async def sign_in_with_supabase(email: str, password: str) -> dict[str, str]:
-    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    supabase_anon_key = os.getenv("SUPABASE_ANON_KEY")
-    if not supabase_url or not supabase_anon_key:
-        raise AuthProviderUnavailableError
+@lru_cache(maxsize=1)
+def _create_supabase_client(url: str, api_key: str) -> Client:
+    return create_client(url, api_key)
 
-    url = f"{supabase_url}/auth/v1/token?grant_type=password"
-    headers = {"apikey": supabase_anon_key}
 
+def _get_supabase_client() -> Client:
+    url = os.getenv("SUPABASE_URL")
+    api_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+    if not url or not api_key:
+        raise AuthProviderUnavailableError("Supabase configuration is missing.")
+    return _create_supabase_client(url, api_key)
+
+
+async def authenticate_credentials_in_db(email: str, password: str) -> dict[str, object]:
+    normalized_email = email.strip().lower()
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                url,
-                headers=headers,
-                json={"email": email, "password": password},
-            )
-    except httpx.TimeoutException as exc:
-        raise AuthProviderUnavailableError from exc
-    except httpx.RequestError as exc:
-        raise AuthProviderUnavailableError from exc
+        response = (
+            _get_supabase_client()
+            .table("users")
+            .select("id, email, passwordHash, twoFactorEnabled, isLocked")
+            .eq("email", normalized_email)
+            .limit(1)
+            .execute()
+        )
+    except APIError as exc:
+        raise AuthProviderUnavailableError("Could not query users table.") from exc
+    except Exception as exc:
+        raise AuthProviderUnavailableError("Authentication store unavailable.") from exc
 
-    if response.status_code in (400, 401):
+    rows = response.data or []
+    if not rows:
         raise InvalidCredentialsError
-    if response.status_code != 200:
-        raise AuthProviderUnavailableError
 
-    try:
-        payload = response.json()
-        user = payload["user"]
-        user_id = user["id"]
-        user_email = user["email"]
-    except (ValueError, KeyError, TypeError) as exc:
-        raise AuthProviderUnavailableError from exc
+    user_row = rows[0]
+    if bool(user_row.get("isLocked", False)):
+        raise InvalidCredentialsError
 
+    stored_hash = user_row.get("passwordHash")
+    if not isinstance(stored_hash, str) or not stored_hash:
+        raise InvalidCredentialsError
+
+    if not _password_hash.verify(password, stored_hash):
+        raise InvalidCredentialsError
+
+    user_id = user_row.get("id")
+    user_email = user_row.get("email")
     if not isinstance(user_id, str) or not isinstance(user_email, str):
         raise AuthProviderUnavailableError
 
-    return {"id": user_id, "email": user_email}
+    return {
+        "id": user_id,
+        "email": user_email,
+        "twoFactorEnabled": bool(user_row.get("twoFactorEnabled", False)),
+    }

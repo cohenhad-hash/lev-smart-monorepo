@@ -1,14 +1,11 @@
 import logging
-import os
 import secrets
 import time
 from dataclasses import dataclass
 
-import httpx
-
 from app.modules.auth.repository import (
     AuthProviderUnavailableError,
-    sign_in_with_supabase,
+    authenticate_credentials_in_db,
 )
 from app.modules.auth.schemas import UserSummary
 
@@ -27,37 +24,6 @@ class _PendingOtp:
 _pending_otps: dict[str, _PendingOtp] = {}
 
 
-async def _is_two_factor_enabled(email: str) -> bool:
-    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    api_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
-    if not supabase_url or not api_key:
-        return False
-
-    url = f"{supabase_url}/rest/v1/users"
-    headers = {
-        "apikey": api_key,
-        "Authorization": f"Bearer {api_key}",
-    }
-    params = {
-        "select": "twoFactorEnabled",
-        "email": f"eq.{email}",
-        "limit": "1",
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            response = await client.get(url, headers=headers, params=params)
-        if response.status_code != 200:
-            return False
-        rows = response.json()
-        if isinstance(rows, list) and rows:
-            return bool(rows[0].get("twoFactorEnabled", False))
-    except httpx.RequestError:
-        return False
-
-    return False
-
-
 def _generate_and_log_otp(user: UserSummary) -> str:
     otp_code = f"{secrets.randbelow(1_000_000):06d}"
     normalized_email = user.email.strip().lower()
@@ -72,13 +38,14 @@ def _generate_and_log_otp(user: UserSummary) -> str:
 
 
 async def authenticate_user(email: str, password: str) -> tuple[UserSummary, bool]:
-    user_data = await sign_in_with_supabase(email, password)
+    record = await authenticate_credentials_in_db(email, password)
+    two_fa_enabled = bool(record.get("twoFactorEnabled", False))
+
     try:
-        user = UserSummary(**user_data)
-    except (TypeError, ValueError) as exc:
+        user = UserSummary(id=str(record["id"]), email=str(record["email"]))
+    except (TypeError, ValueError, KeyError) as exc:
         raise AuthProviderUnavailableError from exc
 
-    two_fa_enabled = await _is_two_factor_enabled(user.email)
     if two_fa_enabled:
         _generate_and_log_otp(user)
         return user, True
