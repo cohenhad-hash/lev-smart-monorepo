@@ -17,3 +17,14 @@ class UserSummary(BaseModel):
 
 class LoginResponse(BaseModel):
     user: UserSummary
+    requiresTwoFactor: bool = False
+    message: str | None = None
+
+
+class Verify2FARequest(BaseModel):
+    email: str = Field(
+        min_length=3,
+        max_length=254,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    )
+    code: str = Field(min_length=4, max_length=10)

@@ -4,8 +4,12 @@ from app.modules.auth.repository import (
     AuthProviderUnavailableError,
     InvalidCredentialsError,
 )
-from app.modules.auth.schemas import LoginRequest, LoginResponse
-from app.modules.auth.service import authenticate_user
+from app.modules.auth.schemas import (
+    LoginRequest,
+    LoginResponse,
+    Verify2FARequest,
+)
+from app.modules.auth.service import authenticate_user, verify_two_factor_code
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -22,7 +26,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 )
 async def login(request: LoginRequest) -> LoginResponse:
     try:
-        user = await authenticate_user(request.email, request.password)
+        user, requires_2fa = await authenticate_user(request.email, request.password)
     except InvalidCredentialsError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -34,4 +38,34 @@ async def login(request: LoginRequest) -> LoginResponse:
             detail="Authentication service is unavailable",
         ) from None
 
-    return LoginResponse(user=user)
+    if requires_2fa:
+        return LoginResponse(
+            user=user,
+            requiresTwoFactor=True,
+            message="2FA verification code generated and logged",
+        )
+
+    return LoginResponse(user=user, requiresTwoFactor=False)
+
+
+@router.post(
+    "/2fa/verify",
+    response_model=LoginResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Invalid or expired 2FA code"},
+    },
+)
+async def verify_2fa(request: Verify2FARequest) -> LoginResponse:
+    try:
+        user = verify_two_factor_code(request.email, request.code)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from None
+
+    return LoginResponse(
+        user=user,
+        requiresTwoFactor=False,
+        message="2FA verified successfully",
+    )
