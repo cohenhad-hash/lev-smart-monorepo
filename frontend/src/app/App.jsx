@@ -6,6 +6,7 @@ import AIWorkspace from "../features/ai-assistant/pages/AIWorkspace.jsx";
 import ChatPage from "../features/ai-assistant/pages/ChatPage.jsx";
 import EvaluationPage from "../features/ai-assistant/pages/EvaluationPage.jsx";
 import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
+import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
             <Route index element={<Navigate to="chat" replace />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="evaluate" element={<EvaluationPage />} />
+            <Route path="explain" element={<ExplanationPage />} />
           </Route>
           {/* Keep old links working */}
           <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
