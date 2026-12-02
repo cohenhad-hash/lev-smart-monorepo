@@ -1,7 +1,33 @@
 from datetime import datetime
-from typing import List, Optional
+from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+
+
+class EnrollStudentRequest(BaseModel):
+    user_id: UUID
+
+
+class CourseSummary(BaseModel):
+    id: UUID
+    course_code: str
+    title: str
+
+
+class CourseDetails(CourseSummary):
+    description: str | None
+    semester: str | None
+    syllabus_url: str | None
+
+
+class UpdateCourseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    course_code: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+    semester: str | None = Field(default=None, max_length=50)
+    syllabus_url: HttpUrl | None = None
 
 
 class CourseCreateRequest(BaseModel):
@@ -10,8 +36,8 @@ class CourseCreateRequest(BaseModel):
     description: str = Field(..., min_length=1, max_length=2000)
     semester: str = Field(..., min_length=1, max_length=50)
     lecturer_id: str = Field(..., min_length=1)
-    ta_ids: List[str] = Field(default_factory=list)
-    syllabus_url: Optional[str] = ""
+    ta_ids: list[str] = Field(default_factory=list)
+    syllabus_url: str | None = ""
 
     @field_validator("course_code", "title", "description", "semester", "lecturer_id", mode="before")
     @classmethod
@@ -31,6 +57,6 @@ class CourseResponse(BaseModel):
     description: str
     semester: str
     lecturer_id: str
-    ta_ids: List[str] = []
-    syllabus_url: Optional[str] = ""
+    ta_ids: list[str] = Field(default_factory=list)
+    syllabus_url: str | None = ""
     created_at: datetime
