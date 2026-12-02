@@ -22,5 +22,11 @@ docker compose up --build
 - API Docs: http://localhost:8000/docs
 - Health: http://localhost:8000/health
 
+## Authentication
+`POST /api/auth/login` accepts `{"email": "...", "password": "..."}` and returns
+the authenticated user's `id` and `email`. Invalid credentials return `401`
+with a generic message. Password verification is handled by Supabase Auth;
+authentication tokens and password hashes are not included in the response.
+
 ## Stop
 docker compose down
