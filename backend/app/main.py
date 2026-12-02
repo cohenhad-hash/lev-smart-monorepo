@@ -22,3 +22,6 @@ app.include_router(ai_router)
 from app.modules.courses.router import router as courses_router
 app.include_router(courses_router)
 
+from app.modules.analytics_notifications.router import router as analytics_notifications_router
+app.include_router(analytics_notifications_router)
+
