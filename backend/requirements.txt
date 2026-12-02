@@ -1,6 +1,9 @@
 ﻿fastapi
 uvicorn[standard]
 google-genai
+supabase
+httpx
+pytest
 python-docx
 python-pptx
 python-multipart
