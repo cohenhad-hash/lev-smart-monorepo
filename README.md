@@ -16,6 +16,10 @@ Modular Monolith group project.
 ## Run
 docker compose up --build
 
+## Supabase
+- Apply `backend/app/modules/courses/migrations/001_create_courses.sql` in the Supabase SQL editor.
+- Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the root `.env` before starting Docker Compose. Keep the service-role key server-side; never expose it to the frontend.
+
 ## URLs
 - Frontend: http://localhost:5173
 - Backend: http://localhost:8000

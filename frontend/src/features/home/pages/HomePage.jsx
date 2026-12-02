@@ -1,4 +1,22 @@
 import { Link } from "react-router-dom";
+import CourseStatusControl from "../../courses/components/CourseStatusControl.jsx";
+
+const demoCourse = {
+  course_id: "4c95ce8a-8d01-4b6f-9f63-3ef9ab1d9e22",
+  course_code: "CS101",
+  title: "מבוא להנדסת תוכנה",
+  description: "תיאור הקורס והדרישות",
+  semester: "תשפ\"ז א'",
+  lecturer_id: "00000000-0000-0000-0000-000000000003",
+  ta_ids: [],
+  syllabus_url: "https://supabase-storage-url/syllabus.pdf",
+  created_at: "2026-11-25T10:00:00Z",
+  status: "draft",
+};
+const demoUser = {
+  id: "00000000-0000-0000-0000-000000000003",
+  role: "lecturer",
+};
 
 const features = [
   { icon: "✦", title: "עוזר למידה אישי", description: "שאלו שאלות, בקשו הסברים וקבלו עזרה בלמידה בעזרת AI.", status: "זמין עכשיו", active: true },
@@ -39,6 +57,7 @@ export default function HomePage() {
           </article>
         ))}
       </section>
+      <CourseStatusControl course={demoCourse} user={demoUser} />
       <section className="home-tip">
         <span className="tip-icon">✧</span>
         <div><strong>טיפ קטן להתחלה</strong><p>אפשר לבקש מעוזר ה־AI להסביר נושא, לתת דוגמאות או לעזור להבין שאלה.</p></div>

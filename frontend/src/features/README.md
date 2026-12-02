@@ -25,3 +25,5 @@ Suggested implementation flow:
 7. Confirm the frontend request matches the backend endpoint and schema.
 
 Do not copy the AI Assistant implementation blindly. Follow its structure, but adapt the files to the new feature.
+
+The courses status control uses the mock lecturer/course data in the home page and calls `PATCH /api/courses/{course_id}/status` through `features/courses/services/coursesService.js`. Configure the backend persistence callback before expecting status changes to be saved. The mock identity is for development only and must be replaced with the authenticated session user in production.
