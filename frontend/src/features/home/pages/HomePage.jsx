@@ -46,6 +46,7 @@ export default function HomePage() {
           <div className="ai-entry-actions">
             <Link to="/ai/chat" className="primary-button">פתיחת עוזר AI <span>←</span></Link>
             <Link to="/ai/evaluate" className="text-link">להערכת עבודה</Link>
+            <Link to="/ai/explain" className="text-link">להסבר משוב</Link>
           </div>
         </div>
         <div className="ai-entry-features">
