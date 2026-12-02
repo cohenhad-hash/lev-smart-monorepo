@@ -5,6 +5,9 @@ import HomePage from "../features/home/pages/HomePage.jsx";
 import AIWorkspace from "../features/ai-assistant/pages/AIWorkspace.jsx";
 import ChatPage from "../features/ai-assistant/pages/ChatPage.jsx";
 import EvaluationPage from "../features/ai-assistant/pages/EvaluationPage.jsx";
+import LoginPage from "../features/auth/pages/LoginPage.jsx";
+import OtpVerifyPage from "../features/auth/pages/OtpVerifyPage.jsx";
+import RegisterPage from "../features/auth/pages/RegisterPage.jsx";
 
 export default function App() {
   return (
@@ -12,6 +15,9 @@ export default function App() {
       <AppLayout>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/verify-otp" element={<OtpVerifyPage />} />
+          <Route path="/register" element={<RegisterPage />} />
           <Route path="/ai" element={<AIWorkspace />}>
             <Route index element={<Navigate to="chat" replace />} />
             <Route path="chat" element={<ChatPage />} />
