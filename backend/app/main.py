@@ -1,4 +1,4 @@
-﻿from fastapi import FastAPI
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="LEV Smart API")
@@ -18,8 +18,12 @@ def health_check():
 from app.modules.ai_assistant.router import router as ai_router
 app.include_router(ai_router)
 
+# Register Courses module router (Team 2)
 from app.modules.courses.router import router as courses_router
 app.include_router(courses_router)
+
+from app.modules.ai_assistant.explanation_router import router as explanation_router
+app.include_router(explanation_router)
 
 from app.modules.analytics_notifications.router import router as analytics_notifications_router
 app.include_router(analytics_notifications_router)

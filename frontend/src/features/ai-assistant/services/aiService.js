@@ -35,15 +35,24 @@ export async function evaluateAssignment({ file, assignmentDescription, criteria
   formData.append("criteria_json", JSON.stringify(criteria));
   if (submissionId) formData.append("submission_id", submissionId);
 
-  const response = await fetch(`${API_BASE_URL}/api/ai/evaluate`, {
-    method: "POST",
-    headers: { Accept: "application/json" },
-    body: formData,
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/ai/evaluate`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body: formData,
+    });
+  } catch {
+    throw new Error("לא הצלחנו להתחבר לשרת לצורך ההערכה. בדקו את החיבור ונסו שוב.");
+  }
 
   if (!response.ok) {
     throw new Error(await readError(response, "לא הצלחנו להעריך את העבודה. נסו שוב."));
   }
 
-  return response.json();
+  const data = await response.json();
+  if (!data || !Array.isArray(data.criteria_results)) {
+    throw new Error("התקבלה תשובה לא תקינה משירות ההערכה. נסו שוב.");
+  }
+  return data;
 }

@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import AppLayout from "../shared/components/layout/AppLayout.jsx";
@@ -9,6 +9,8 @@ import EvaluationPage from "../features/ai-assistant/pages/EvaluationPage.jsx";
 import StudentPicker from "../features/courses/components/StudentPicker.jsx";
 import MyCoursesPage from "../features/courses/pages/MyCoursesPage.jsx";
 import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
+import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
+import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 
 export default function App({ accessToken }) {
   return (
@@ -38,10 +40,12 @@ export default function App({ accessToken }) {
             <Route index element={<Navigate to="chat" replace />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="evaluate" element={<EvaluationPage />} />
+            <Route path="explain" element={<ExplanationPage />} />
           </Route>
 
           <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
           <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
+          <Route path="/courses/create" element={<CreateCoursePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>

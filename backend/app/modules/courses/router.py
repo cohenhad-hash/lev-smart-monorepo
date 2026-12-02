@@ -1,14 +1,16 @@
 from contextlib import contextmanager
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from httpx import RequestError
 from postgrest.exceptions import APIError
 from supabase_auth.errors import AuthApiError
 
 from .schemas import (
+    CourseCreateRequest,
     CourseDetails,
+    CourseResponse,
     CourseSummary,
     EnrollStudentRequest,
     UpdateCourseRequest,
@@ -19,9 +21,11 @@ from .service import (
     EnrollmentConfigurationError,
     EnrollmentPermissionError,
     StudentAlreadyEnrolledError,
+    create_course,
     enroll_student_with_token,
     get_editable_course,
     get_my_courses,
+    list_courses,
     update_editable_course,
 )
 
@@ -112,3 +116,13 @@ def update_course_route(
 ):
     with handle_course_errors("שמירת פרטי הקורס נכשלה."):
         return update_editable_course(access_token, course_id, request)
+
+
+@router.post("", response_model=CourseResponse, status_code=status.HTTP_201_CREATED)
+def create_course_route(payload: CourseCreateRequest):
+    return create_course(payload)
+
+
+@router.get("", response_model=list[CourseResponse])
+def list_courses_route():
+    return list_courses()

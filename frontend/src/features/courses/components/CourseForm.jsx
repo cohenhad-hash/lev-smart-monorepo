@@ -57,7 +57,7 @@ export default function CourseForm({
     if (syllabusUrl) {
       try {
         const url = new URL(syllabusUrl);
-        if (!["http:", "https:"].includes(url.protocol)) {
+        if (isEditing && !["http:", "https:"].includes(url.protocol)) {
           nextErrors.syllabus_url = "הזינו קישור שמתחיל ב־http או ב־https";
         }
       } catch {
@@ -79,7 +79,7 @@ export default function CourseForm({
       return;
     }
 
-    onSubmit(formData);
+    onSubmit({ ...formData, syllabus_url: syllabusUrl });
   }
 
   function fieldProps(name) {
@@ -113,7 +113,7 @@ export default function CourseForm({
             {...fieldProps("course_code")}
             type="text"
             placeholder="למשל: CS101"
-            maxLength={detailsOnly ? 20 : 50}
+            maxLength={20}
             required
           />
           {fieldError("course_code")}
@@ -125,7 +125,7 @@ export default function CourseForm({
             {...fieldProps("title")}
             type="text"
             placeholder="למשל: מבוא להנדסת תוכנה"
-            maxLength={detailsOnly ? 255 : 200}
+            maxLength={255}
             required
           />
           {fieldError("title")}
@@ -218,7 +218,7 @@ export default function CourseForm({
 
       <div className="form-actions">
         <button type="submit" className="primary-button" disabled={isLoading}>
-          {isLoading ? "שומר…" : buttonLabel}
+          {isLoading ? (isEditing ? "שומר…" : "יוצר קורס…") : buttonLabel}
         </button>
       </div>
     </form>

@@ -34,7 +34,7 @@ async def evaluate_assignment(
             "GOOGLE_API_KEY is not configured."
         )
 
-    model = os.getenv("GEMINI_EVALUATION_MODEL", "gemini-2.5-flash")
+    model = os.getenv("GEMINI_EVALUATION_MODEL", "gemini-flash-lite-latest")
     timeout = float(os.getenv("AI_EVALUATION_TIMEOUT_SECONDS", "60"))
 
     prompt = build_evaluation_prompt(
