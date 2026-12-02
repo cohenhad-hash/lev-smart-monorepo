@@ -5,6 +5,7 @@ import HomePage from "../features/home/pages/HomePage.jsx";
 import AIWorkspace from "../features/ai-assistant/pages/AIWorkspace.jsx";
 import ChatPage from "../features/ai-assistant/pages/ChatPage.jsx";
 import EvaluationPage from "../features/ai-assistant/pages/EvaluationPage.jsx";
+import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 
 export default function App() {
@@ -22,6 +23,7 @@ export default function App() {
           {/* Keep old links working */}
           <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
           <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
+          <Route path="/courses/create" element={<CreateCoursePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>
