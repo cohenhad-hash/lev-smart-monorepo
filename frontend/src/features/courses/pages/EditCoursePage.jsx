@@ -25,7 +25,7 @@ function CourseEditDemo() {
       <h1>עריכת פרטי קורס</h1>
       <p>תצוגת דוגמה. השינויים זמניים ויימחקו ברענון.</p>
 
-      <CourseForm initialValues={demoCourse} onSubmit={setUpdatedCourse} isEditing />
+      <CourseForm initialData={demoCourse} onSubmit={setUpdatedCourse} isEditing />
 
       {updatedCourse && (
         <p role="status">
@@ -92,7 +92,7 @@ function ConnectedCourseEditor({ courseId, accessToken }) {
 
       {course && (
         <CourseForm
-          initialValues={course}
+          initialData={course}
           onSubmit={handleSave}
           isLoading={isSaving}
           isEditing
