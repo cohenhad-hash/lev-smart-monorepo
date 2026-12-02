@@ -1,15 +1,50 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { loginUser } from "../services/authService.js";
 import "./LoginPage.css";
 
+const PENDING_2FA_EMAIL_KEY = "lev_smart_pending_2fa_email";
+const AUTH_USER_KEY = "lev_smart_user";
+
 export default function LoginPage() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [notice, setNotice] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    setNotice("זהו טופס הדגמה בלבד — לא בוצעה התחברות.");
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail || !password) {
+      setErrorMessage("יש להזין אימייל וסיסמה.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMessage("");
+
+    try {
+      const result = await loginUser({ email: trimmedEmail, password });
+
+      if (result?.requiresTwoFactor) {
+        sessionStorage.setItem(PENDING_2FA_EMAIL_KEY, trimmedEmail);
+        navigate("/verify-otp", {
+          state: { email: trimmedEmail },
+        });
+        return;
+      }
+
+      if (result?.user) {
+        sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.user));
+      }
+      navigate("/", { replace: true });
+    } catch (error) {
+      setErrorMessage(error.message || "אירעה שגיאה בהתחברות.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -33,8 +68,9 @@ export default function LoginPage() {
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);
-                setNotice("");
+                setErrorMessage("");
               }}
+              disabled={isSubmitting}
               required
             />
           </div>
@@ -49,16 +85,21 @@ export default function LoginPage() {
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value);
-                setNotice("");
+                setErrorMessage("");
               }}
+              disabled={isSubmitting}
               required
             />
           </div>
-          <button className="login-submit" type="submit">התחברות</button>
-          {notice && <p className="login-notice" role="status">{notice}</p>}
+          <button className="login-submit" type="submit" disabled={isSubmitting}>
+            {isSubmitting ? "מתחבר..." : "התחברות"}
+          </button>
+          {errorMessage && (
+            <p className="login-notice" role="alert">
+              {errorMessage}
+            </p>
+          )}
         </form>
-
-        <p className="login-demo-note">התחברות לחשבון תתווסף בהמשך.</p>
       </section>
     </div>
   );
