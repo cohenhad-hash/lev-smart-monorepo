@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
 import MessageBubble from "../components/MessageBubble.jsx";
 import { sendChatMessage } from "../services/aiService.js";
 
@@ -10,27 +10,33 @@ const suggestions = [
 ];
 
 export default function ChatPage() {
-  const [messages, setMessages] = useState([]);
+  const { activeChat, activeChatId, updateMessages, createChat } = useOutletContext();
+  const messages = activeChat?.messages || [];
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
+  useEffect(() => {
+    if (!activeChatId) createChat();
+  }, [activeChatId, createChat]);
+
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, isLoading]);
 
   async function handleSubmit(event) {
     event.preventDefault();
     const message = input.trim();
-    if (!message || isLoading) return;
+    if (!message || isLoading || !activeChatId) return;
 
+    const nextMessages = [...messages, { role: "user", content: message }];
     setError("");
     setInput("");
-    setMessages((current) => [...current, { role: "user", content: message }]);
+    updateMessages(nextMessages);
     setIsLoading(true);
     try {
       const reply = await sendChatMessage(message);
-      setMessages((current) => [...current, { role: "assistant", content: reply }]);
+      updateMessages([...nextMessages, { role: "assistant", content: reply }]);
     } catch (err) {
       setError(err.message || "לא הצלחנו לקבל תשובה כרגע. נסו שוב.");
       setInput(message);
@@ -40,23 +46,15 @@ export default function ChatPage() {
     }
   }
 
-  function clearChat() {
-    if (isLoading) return;
-    setMessages([]);
-    setError("");
-    setInput("");
-  }
-
   return (
-    <div className="page chat-page">
+    <div className="page chat-page ai-chat-page">
       <div className="chat-page-heading">
         <div>
-          <Link to="/" className="back-link">← חזרה לדף הבית</Link>
-          <span className="eyebrow">LEV SMART · AI ASSISTANT</span>
-          <h1>עוזר הלמידה שלך</h1>
+          <span className="eyebrow">AI STUDY ASSISTANT</span>
+          <h1>{activeChat?.title && activeChat.title !== "שיחה חדשה" ? activeChat.title : "במה נוכל לעזור לך היום?"}</h1>
           <p>אפשר לשאול, ללמוד, לבקש הסברים ולחשוב יחד.</p>
         </div>
-        <button className="secondary-button clear-button" onClick={clearChat} disabled={messages.length === 0 || isLoading}>שיחה חדשה ↻</button>
+        <span className="chat-history-note">השיחות נשמרות בדפדפן הזה</span>
       </div>
 
       <section className="chat-panel" aria-label="צ'אט עם עוזר ה-AI">
@@ -71,7 +69,7 @@ export default function ChatPage() {
           {messages.length === 0 ? (
             <div className="chat-welcome">
               <div className="welcome-spark">✦</div>
-              <h2>במה נוכל לעזור לך היום?</h2>
+              <h2>מתחילים ללמוד ביחד</h2>
               <p>כתבו שאלה או בחרו אחת מההצעות כדי להתחיל.</p>
               <div className="suggestion-list">
                 {suggestions.map((suggestion) => (
