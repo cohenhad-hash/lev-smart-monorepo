@@ -2,6 +2,7 @@ import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "../shared/components/layout/AppLayout.jsx";
 import HomePage from "../features/home/pages/HomePage.jsx";
+import AIWorkspace from "../features/ai-assistant/pages/AIWorkspace.jsx";
 import ChatPage from "../features/ai-assistant/pages/ChatPage.jsx";
 import LecturerDashboardPage from "../features/dashboards/pages/LecturerDashboardPage.jsx";
 
