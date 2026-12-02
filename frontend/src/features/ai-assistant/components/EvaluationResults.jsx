@@ -1,7 +1,11 @@
-function formatScore(value) {
-  return Number.isInteger(value) ? value : Number(value).toFixed(1);
-}
 
+
+
+function formatScore(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "0";
+  return Number.isInteger(num) ? String(num) : num.toFixed(1);
+}
 function formatDeltaLabel(delta) {
   if (Math.abs(delta) < 0.05) return { text: "ללא שינוי מהגרסה הקודמת", tone: "same" };
   const amount = formatScore(Math.abs(delta));
