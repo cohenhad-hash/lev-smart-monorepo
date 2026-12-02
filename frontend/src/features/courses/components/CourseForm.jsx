@@ -2,64 +2,104 @@ import { useState } from "react";
 import "./CourseForm.css";
 import { lecturers, tas, semesters } from "../services/mockData.js";
 
-export default function CourseForm({ onSubmit, isLoading = false }) {
-  const [formData, setFormData] = useState({
-    course_code: "",
-    title: "",
-    description: "",
-    semester: "",
-    lecturer_id: "",
-    ta_ids: [],
-    syllabus_url: "",
-  });
-
-  const [validationErrors, setValidationErrors] = useState({});
-
-  const isValidUrl = (value) => {
-    if (!value) return true;
-    try {
-      new URL(value);
-      return true;
-    } catch {
-      return false;
-    }
+function initialFormData(course) {
+  return {
+    course_code: course?.course_code ?? "",
+    title: course?.title ?? "",
+    description: course?.description ?? "",
+    semester: course?.semester ?? "",
+    lecturer_id: course?.lecturer_id ?? "",
+    ta_ids: course?.ta_ids ?? [],
+    syllabus_url: course?.syllabus_url ?? "",
   };
+}
 
-  function validateForm() {
-    const errors = {};
-    if (!formData.course_code.trim()) errors.course_code = "קוד הקורס חובה";
-    if (!formData.title.trim()) errors.title = "שם הקורס חובה";
-    if (!formData.description.trim()) errors.description = "תיאור הקורס חובה";
-    if (!formData.semester) errors.semester = "בחרו סמסטר";
-    if (!formData.lecturer_id) errors.lecturer_id = "בחרו מרצה";
-    if (formData.syllabus_url && !isValidUrl(formData.syllabus_url)) errors.syllabus_url = "כתובת URL אינה תקינה";
-    setValidationErrors(errors);
-    return Object.keys(errors).length === 0;
+export default function CourseForm({
+  initialData,
+  onSubmit,
+  isLoading = false,
+  detailsOnly = false,
+  submitLabel,
+}) {
+  const [formData, setFormData] = useState(() => initialFormData(initialData));
+  const [errors, setErrors] = useState({});
+
+  const isEditing = detailsOnly || Boolean(initialData);
+  const buttonLabel = submitLabel ?? (isEditing ? "שמירת שינויים" : "יצירת קורס");
+
+  function handleChange(event) {
+    const { name, value, type, selectedOptions } = event.target;
+    const nextValue =
+      type === "select-multiple"
+        ? Array.from(selectedOptions, (option) => option.value)
+        : value;
+
+    setFormData((previous) => ({ ...previous, [name]: nextValue }));
+    setErrors((previous) => ({ ...previous, [name]: undefined }));
   }
 
-  function handleChange(e) {
-    const { name, value, type, selectedOptions } = e.target;
-    if (type === "select-multiple") {
-      const selected = Array.from(selectedOptions).map((opt) => opt.value);
-      setFormData((prev) => ({ ...prev, [name]: selected }));
-    } else {
-      setFormData((prev) => ({ ...prev, [name]: value }));
+  function handleSubmit(event) {
+    event.preventDefault();
+    if (isLoading) return;
+
+    const nextErrors = {};
+
+    if (!formData.course_code.trim()) nextErrors.course_code = "קוד הקורס חובה";
+    if (!formData.title.trim()) nextErrors.title = "שם הקורס חובה";
+
+    if (!detailsOnly) {
+      if (!formData.description.trim()) nextErrors.description = "תיאור הקורס חובה";
+      if (!formData.semester) nextErrors.semester = "בחרו סמסטר";
+      if (!formData.lecturer_id) nextErrors.lecturer_id = "בחרו מרצה";
     }
 
-    // Clear field error on change
-    if (validationErrors[name]) {
-      setValidationErrors((prev) => {
-        const next = { ...prev };
-        delete next[name];
-        return next;
+    const syllabusUrl = formData.syllabus_url.trim();
+    if (syllabusUrl) {
+      try {
+        const url = new URL(syllabusUrl);
+        if (isEditing && !["http:", "https:"].includes(url.protocol)) {
+          nextErrors.syllabus_url = "הזינו קישור שמתחיל ב־http או ב־https";
+        }
+      } catch {
+        nextErrors.syllabus_url = "כתובת הקישור אינה תקינה";
+      }
+    }
+
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    if (detailsOnly) {
+      onSubmit({
+        course_code: formData.course_code.trim(),
+        title: formData.title.trim(),
+        description: formData.description.trim() || null,
+        semester: formData.semester.trim() || null,
+        syllabus_url: syllabusUrl || null,
       });
+      return;
     }
+
+    onSubmit({ ...formData, syllabus_url: syllabusUrl });
   }
 
-  function handleSubmit(e) {
-    e.preventDefault();
-    if (!validateForm()) return;
-    onSubmit(formData);
+  function fieldProps(name) {
+    return {
+      id: name,
+      name,
+      value: formData[name],
+      onChange: handleChange,
+      disabled: isLoading,
+      "aria-invalid": Boolean(errors[name]),
+      "aria-describedby": errors[name] ? `${name}-error` : undefined,
+    };
+  }
+
+  function fieldError(name) {
+    return errors[name] ? (
+      <span id={`${name}-error`} className="error-text">
+        {errors[name]}
+      </span>
+    ) : null;
   }
 
   return (
@@ -70,146 +110,115 @@ export default function CourseForm({ onSubmit, isLoading = false }) {
         <div className="form-group">
           <label htmlFor="course_code">קוד הקורס</label>
           <input
-            id="course_code"
-            name="course_code"
+            {...fieldProps("course_code")}
             type="text"
-            value={formData.course_code}
-            onChange={handleChange}
             placeholder="למשל: CS101"
-            disabled={isLoading}
-            maxLength={50}
-            aria-describedby={validationErrors.course_code ? "course_code-error" : undefined}
+            maxLength={20}
+            required
           />
-          {validationErrors.course_code && (
-            <span id="course_code-error" className="error-text">{validationErrors.course_code}</span>
-          )}
+          {fieldError("course_code")}
         </div>
 
         <div className="form-group">
           <label htmlFor="title">שם הקורס</label>
           <input
-            id="title"
-            name="title"
+            {...fieldProps("title")}
             type="text"
-            value={formData.title}
-            onChange={handleChange}
             placeholder="למשל: מבוא להנדסת תוכנה"
-            disabled={isLoading}
-            maxLength={200}
-            aria-describedby={validationErrors.title ? "title-error" : undefined}
+            maxLength={255}
+            required
           />
-          {validationErrors.title && (
-            <span id="title-error" className="error-text">{validationErrors.title}</span>
-          )}
+          {fieldError("title")}
         </div>
 
         <div className="form-group">
           <label htmlFor="description">תיאור הקורס</label>
           <textarea
-            id="description"
-            name="description"
-            value={formData.description}
-            onChange={handleChange}
+            {...fieldProps("description")}
             placeholder="תיאור הקורס, דרישות מקדימות וכדומה..."
-            disabled={isLoading}
             rows={5}
-            maxLength={2000}
-            aria-describedby={validationErrors.description ? "description-error" : undefined}
+            maxLength={detailsOnly ? undefined : 2000}
+            required={!detailsOnly}
           />
-          {validationErrors.description && (
-            <span id="description-error" className="error-text">{validationErrors.description}</span>
-          )}
+          {fieldError("description")}
         </div>
       </div>
 
       <div className="form-section">
-        <h2>מרצה וסמסטר</h2>
+        <h2>{detailsOnly ? "סמסטר" : "מרצה וסמסטר"}</h2>
 
         <div className="form-row">
           <div className="form-group">
             <label htmlFor="semester">סמסטר</label>
-            <select
-              id="semester"
-              name="semester"
-              value={formData.semester}
-              onChange={handleChange}
-              disabled={isLoading}
-              aria-describedby={validationErrors.semester ? "semester-error" : undefined}
-            >
-              <option value="">בחרו סמסטר</option>
-              {semesters.map((sem) => (
-                <option key={sem} value={sem}>{sem}</option>
-              ))}
-            </select>
-            {validationErrors.semester && (
-              <span id="semester-error" className="error-text">{validationErrors.semester}</span>
+            {detailsOnly ? (
+              <input {...fieldProps("semester")} type="text" maxLength={50} />
+            ) : (
+              <select {...fieldProps("semester")} required>
+                <option value="">בחרו סמסטר</option>
+                {semesters.map((semester) => (
+                  <option key={semester} value={semester}>
+                    {semester}
+                  </option>
+                ))}
+              </select>
             )}
+            {fieldError("semester")}
           </div>
 
-          <div className="form-group">
-            <label htmlFor="lecturer_id">מרצה</label>
-            <select
-              id="lecturer_id"
-              name="lecturer_id"
-              value={formData.lecturer_id}
-              onChange={handleChange}
-              disabled={isLoading}
-              aria-describedby={validationErrors.lecturer_id ? "lecturer_id-error" : undefined}
-            >
-              <option value="">בחרו מרצה</option>
-              {lecturers.map((l) => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </select>
-            {validationErrors.lecturer_id && (
-              <span id="lecturer_id-error" className="error-text">{validationErrors.lecturer_id}</span>
-            )}
-          </div>
+          {!detailsOnly && (
+            <div className="form-group">
+              <label htmlFor="lecturer_id">מרצה</label>
+              <select {...fieldProps("lecturer_id")} required>
+                <option value="">בחרו מרצה</option>
+                {lecturers.map((lecturer) => (
+                  <option key={lecturer.id} value={lecturer.id}>
+                    {lecturer.name}
+                  </option>
+                ))}
+              </select>
+              {fieldError("lecturer_id")}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="form-section">
-        <h2>עוזרי הוראה וחומר נוסף</h2>
+        <h2>{detailsOnly ? "חומר נוסף" : "עוזרי הוראה וחומר נוסף"}</h2>
 
-        <div className="form-group">
-          <label htmlFor="ta_ids">עוזרי הוראה (אפשר לבחור יותר מאחד)</label>
-          <select
-            id="ta_ids"
-            name="ta_ids"
-            value={formData.ta_ids}
-            onChange={handleChange}
-            disabled={isLoading}
-            multiple
-            size={Math.min(6, tas.length)}
-          >
-            {tas.map((t) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
-          </select>
-          <span className="form-hint">השתמשו ב־Ctrl/Cmd + לחיצה כדי לבחור מספר עוזרים</span>
-        </div>
+        {!detailsOnly && (
+          <div className="form-group">
+            <label htmlFor="ta_ids">עוזרי הוראה (אפשר לבחור יותר מאחד)</label>
+            <select
+              {...fieldProps("ta_ids")}
+              multiple
+              size={Math.min(6, tas.length)}
+            >
+              {tas.map((ta) => (
+                <option key={ta.id} value={ta.id}>
+                  {ta.name}
+                </option>
+              ))}
+            </select>
+            <span className="form-hint">
+              השתמשו ב־Ctrl/Cmd ולחצו כדי לבחור כמה עוזרי הוראה
+            </span>
+          </div>
+        )}
 
         <div className="form-group">
           <label htmlFor="syllabus_url">קישור לסילבוס (אופציונלי)</label>
           <input
-            id="syllabus_url"
-            name="syllabus_url"
+            {...fieldProps("syllabus_url")}
             type="url"
-            value={formData.syllabus_url}
-            onChange={handleChange}
-            placeholder="https://supabase-storage-url/syllabus.pdf"
-            disabled={isLoading}
-            aria-describedby={validationErrors.syllabus_url ? "syllabus_url-error" : undefined}
+            placeholder="https://example.com/syllabus.pdf"
           />
-          {validationErrors.syllabus_url && (
-            <span id="syllabus_url-error" className="error-text">{validationErrors.syllabus_url}</span>
-          )}
+          {fieldError("syllabus_url")}
         </div>
       </div>
 
       <div className="form-actions">
         <button type="submit" className="primary-button" disabled={isLoading}>
-          {isLoading ? "יוצר קורס…" : "יצור קורס ✓"}
+          {isLoading ? (isEditing ? "שומר…" : "יוצר קורס…") : buttonLabel}
         </button>
       </div>
     </form>
