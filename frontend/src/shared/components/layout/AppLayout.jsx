@@ -8,10 +8,10 @@ export default function AppLayout({ children }) {
           <span className="brand-mark">ל</span><span>LEV <strong>Smart</strong></span>
         </NavLink>
         <nav className="main-nav" aria-label="Main navigation">
-          <NavLink to="/" end className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
+          <NavLink to="/" end className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
             <span className="nav-icon">⌂</span><span>דף הבית</span>
           </NavLink>
-          <NavLink to="/chat" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
+          <NavLink to="/ai/chat" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
             <span className="nav-icon">✦</span><span>עוזר AI</span>
           </NavLink>
           <NavLink to="/courses/create" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>

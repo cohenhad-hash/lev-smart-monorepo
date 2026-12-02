@@ -1,5 +1,15 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
+async function readError(response, fallback) {
+  try {
+    const data = await response.json();
+    if (typeof data.detail === "string") return data.detail;
+  } catch {
+    // Keep the feature-specific fallback for non-JSON responses.
+  }
+  return fallback;
+}
+
 export async function sendChatMessage(message) {
   const response = await fetch(`${API_BASE_URL}/api/ai/chat`, {
     method: "POST",
@@ -8,12 +18,7 @@ export async function sendChatMessage(message) {
   });
 
   if (!response.ok) {
-    let detail = "אירעה שגיאה בשליחת ההודעה.";
-    try {
-      const errorData = await response.json();
-      if (typeof errorData.detail === "string") detail = errorData.detail;
-    } catch { /* Use fallback message if response is not JSON. */ }
-    throw new Error(detail);
+    throw new Error(await readError(response, "אירעה שגיאה בשליחת ההודעה."));
   }
 
   const data = await response.json();
@@ -21,4 +26,24 @@ export async function sendChatMessage(message) {
     throw new Error("התקבלה תשובה ריקה משירות ה־AI.");
   }
   return data.reply;
+}
+
+export async function evaluateAssignment({ file, assignmentDescription, criteria, submissionId }) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("assignment_description", assignmentDescription);
+  formData.append("criteria_json", JSON.stringify(criteria));
+  if (submissionId) formData.append("submission_id", submissionId);
+
+  const response = await fetch(`${API_BASE_URL}/api/ai/evaluate`, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(await readError(response, "לא הצלחנו להעריך את העבודה. נסו שוב."));
+  }
+
+  return response.json();
 }
