@@ -16,7 +16,10 @@ def health_check():
     return {"status": "ok", "message": "LEV Smart API is running"}
 
 from app.modules.ai_assistant.router import router as ai_router
+from app.modules.auth.router import router as auth_router
+
 app.include_router(ai_router)
+app.include_router(auth_router)
 
 # Register Courses module router (Team 2)
 from app.modules.courses.router import router as courses_router
