@@ -1,16 +1,20 @@
+from importlib import import_module
+import sys
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
-from . import cache as cache_module
-from .cache import InMemoryTTLCache
-from .constants import (
-    ANALYTICS_CACHE_ENABLED_ENV_VAR,
-    ANALYTICS_CACHE_MAX_ENTRIES_ENV_VAR,
-    ANALYTICS_CACHE_TTL_SECONDS_ENV_VAR,
-)
-from .dashboard_mocks import load_dashboard_data
-from .service import analytics_notifications_cache_service
+backend_directory = str(Path(__file__).resolve().parents[1])
+if backend_directory not in sys.path:
+    sys.path.insert(0, backend_directory)
+
+cache_module = import_module("app.modules.analytics_notifications.cache")
+constants_module = import_module("app.modules.analytics_notifications.constants")
+dashboard_mocks = import_module("app.modules.analytics_notifications.dashboard_mocks")
+analytics_notifications_cache_service = import_module(
+    "app.modules.analytics_notifications.service"
+).analytics_notifications_cache_service
 
 
 class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
@@ -27,7 +31,7 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
 
     def test_dashboard_data_is_returned_from_cache_before_ttl_expires(self) -> None:
         self.assertFalse(analytics_notifications_cache_service.exists(self.key))
-        loader = Mock(wraps=load_dashboard_data)
+        loader = Mock(wraps=dashboard_mocks.load_dashboard_data)
 
         first_result = analytics_notifications_cache_service.get_dashboard_data(
             self.key,
@@ -35,7 +39,7 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
         )
 
         loader.assert_called_once_with()
-        self.assertEqual(first_result, load_dashboard_data())
+        self.assertEqual(first_result, dashboard_mocks.load_dashboard_data())
         self.assertTrue(analytics_notifications_cache_service.exists(self.key))
 
         second_result = analytics_notifications_cache_service.get_dashboard_data(
@@ -65,7 +69,7 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
 
         dashboard_data = analytics_notifications_cache_service.get_dashboard_data(
             self.key,
-            load_dashboard_data,
+            dashboard_mocks.load_dashboard_data,
         )
 
         elapsed_seconds = time.perf_counter() - start_time
@@ -231,12 +235,12 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
 
     def test_environment_cache_settings_are_used_when_cache_is_created(self) -> None:
         environment = {
-            ANALYTICS_CACHE_ENABLED_ENV_VAR: "false",
-            ANALYTICS_CACHE_TTL_SECONDS_ENV_VAR: "42",
-            ANALYTICS_CACHE_MAX_ENTRIES_ENV_VAR: "17",
+            constants_module.ANALYTICS_CACHE_ENABLED_ENV_VAR: "false",
+            constants_module.ANALYTICS_CACHE_TTL_SECONDS_ENV_VAR: "42",
+            constants_module.ANALYTICS_CACHE_MAX_ENTRIES_ENV_VAR: "17",
         }
         with patch.dict("os.environ", environment):
-            cache = InMemoryTTLCache()
+            cache = cache_module.InMemoryTTLCache()
 
         status = cache.status()
         self.assertFalse(status["cache_enabled"])
