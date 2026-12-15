@@ -23,6 +23,11 @@ export default function HomePage() {
         </div>
       </section>
 
+      <nav aria-label="קורסים">
+        <Link to="/courses/mine" className="primary-button">הקורסים שלי</Link>
+        <Link to="/courses/student-picker" className="primary-button">הוספת סטודנטים</Link>
+      </nav>
+
       <section className="section-heading">
         <div><span className="eyebrow">הכלים שלך</span><h2>מה תרצו לעשות היום?</h2></div>
         <span className="section-caption">היכולות של LEV Smart</span>
