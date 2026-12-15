@@ -1,0 +1,22 @@
+.course-topics {
+  margin: 16px 0;
+  padding: 20px;
+  background: white;
+  color: var(--navy);
+  border: 1px solid #e5eaf3;
+  border-radius: 19px;
+}
+.course-topics h2 { font-size: 1.15rem; margin: 0 0 12px; }
+.course-topics ul { padding: 0; list-style: none; }
+.course-topics li { padding: 10px; background: #f4f7fc; margin-block: 6px; overflow-wrap: anywhere; }
+.course-topics form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.course-topics input, .course-topics button {
+  border: 1px solid #cad5ea;
+  padding: 9px;
+  border-radius: 9px;
+  font: inherit;
+  max-width: 100%;
+}
+.course-topics button { background: var(--navy); color: white; cursor: pointer; }
+.course-topics button:disabled { opacity: .65; }
+.course-topics [role="alert"] { color: #a12136; }
