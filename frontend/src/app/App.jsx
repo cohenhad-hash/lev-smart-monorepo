@@ -5,6 +5,7 @@ import AppLayout from "../shared/components/layout/AppLayout.jsx";
 import HomePage from "../features/home/pages/HomePage.jsx";
 import AIWorkspace from "../features/ai-assistant/pages/AIWorkspace.jsx";
 import ChatPage from "../features/ai-assistant/pages/ChatPage.jsx";
+import StudentDashboardPage from "../features/dashboards/pages/StudentDashboardPage.jsx";
 import EvaluationPage from "../features/ai-assistant/pages/EvaluationPage.jsx";
 import StudentPicker from "../features/courses/components/StudentPicker.jsx";
 import MyCoursesPage from "../features/courses/pages/MyCoursesPage.jsx";
@@ -18,6 +19,7 @@ export default function App({ accessToken }) {
       <AppLayout>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/student-dashboard" element={<StudentDashboardPage />} />
 
           <Route
             path="/courses/student-picker"
