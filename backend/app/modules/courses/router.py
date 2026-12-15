@@ -12,6 +12,8 @@ from .schemas import (
     CourseDetails,
     CourseResponse,
     CourseSummary,
+    EnrollmentByEmail,
+    StudentCourse,
     EnrollStudentRequest,
     UpdateCourseRequest,
 )
@@ -20,6 +22,8 @@ from .service import (
     EnrollmentAuthenticationError,
     EnrollmentConfigurationError,
     EnrollmentPermissionError,
+    StudentNotFoundError,
+    get_teaching_courses,
     StudentAlreadyEnrolledError,
     create_course,
     enroll_student_with_token,
@@ -65,7 +69,7 @@ def handle_course_errors(failure_detail: str):
         raise HTTPException(
             status_code=503, detail="שירות הקורסים אינו מוגדר."
         ) from exc
-    except CourseNotEditableError as exc:
+    except (CourseNotEditableError, StudentNotFoundError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except EnrollmentPermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -84,16 +88,23 @@ def handle_course_errors(failure_detail: str):
 @router.post("/{course_id}/enrollments", status_code=204)
 def enroll_student_route(
     course_id: UUID,
-    request: EnrollStudentRequest,
+    request: EnrollStudentRequest | EnrollmentByEmail,
     access_token: str = Depends(require_access_token),
 ) -> Response:
     with handle_course_errors("שמירת השיוך נכשלה."):
-        enroll_student_with_token(access_token, course_id, request.user_id)
+        identifier = request.email if isinstance(request, EnrollmentByEmail) else request.user_id
+        enroll_student_with_token(access_token, course_id, identifier)
 
     return Response(status_code=204)
 
 
-@router.get("/mine", response_model=list[CourseSummary])
+@router.get("/teaching", response_model=list[CourseSummary])
+def teaching_courses_route(access_token: str = Depends(require_access_token)):
+    with handle_course_errors("לא ניתן לטעון את הקורסים להוראה."):
+        return get_teaching_courses(access_token)
+
+
+@router.get("/mine", response_model=list[StudentCourse])
 def my_courses_route(access_token: str = Depends(require_access_token)):
     with handle_course_errors("לא ניתן לטעון את הקורסים כרגע."):
         return get_my_courses(access_token)

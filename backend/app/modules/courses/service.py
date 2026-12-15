@@ -8,6 +8,8 @@ from postgrest.exceptions import APIError
 from supabase import Client, create_client
 
 from .repository import (
+    find_student,
+    list_teaching_courses,
     get_course_for_edit,
     get_course_lecturer_id,
     insert_student_enrollment,
@@ -15,6 +17,10 @@ from .repository import (
     update_course_details,
 )
 from .schemas import CourseCreateRequest, CourseResponse, UpdateCourseRequest
+
+
+class StudentNotFoundError(Exception):
+    pass
 
 
 class EnrollmentPermissionError(Exception):
@@ -57,7 +63,7 @@ def get_authenticated_client(access_token: str) -> tuple[Client, UUID]:
 def enroll_student(
     client: Client,
     course_id: UUID,
-    user_id: UUID,
+    user_id: UUID | str,
     requester_id: UUID,
 ) -> None:
     lecturer_id = get_course_lecturer_id(client, course_id)
@@ -66,8 +72,12 @@ def enroll_student(
             "אין לך הרשאה לשייך סטודנטים לקורס הזה."
         )
 
+    student_id = find_student(client, user_id)
+    if student_id is None:
+        raise StudentNotFoundError("לא נמצא חשבון סטודנט מתאים.")
+
     try:
-        insert_student_enrollment(client, course_id, user_id)
+        insert_student_enrollment(client, course_id, student_id)
     except APIError as exc:
         if exc.code == "23505":
             raise StudentAlreadyEnrolledError(
@@ -79,10 +89,15 @@ def enroll_student(
 def enroll_student_with_token(
     access_token: str,
     course_id: UUID,
-    user_id: UUID,
+    user_id: UUID | str,
 ) -> None:
     client, requester_id = get_authenticated_client(access_token)
     enroll_student(client, course_id, user_id, requester_id)
+
+
+def get_teaching_courses(access_token: str) -> list[dict]:
+    client, lecturer_id = get_authenticated_client(access_token)
+    return list_teaching_courses(client, lecturer_id)
 
 
 def get_my_courses(access_token: str) -> list[dict]:

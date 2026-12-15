@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 
 class EnrollStudentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     user_id: UUID
 
 
@@ -12,6 +13,16 @@ class CourseSummary(BaseModel):
     id: UUID
     course_code: str
     title: str
+
+
+class StudentCourse(CourseSummary):
+    lecturer_name: str | None
+    lecturer_email: str | None
+
+
+class EnrollmentByEmail(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class CourseDetails(CourseSummary):
@@ -38,6 +49,13 @@ class CourseCreateRequest(BaseModel):
     lecturer_id: str = Field(..., min_length=1)
     ta_ids: list[str] = Field(default_factory=list)
     syllabus_url: str | None = ""
+
+    @field_validator("syllabus_url")
+    @classmethod
+    def validate_syllabus(cls, value: str | None):
+        if value:
+            HttpUrl(value)
+        return value
 
     @field_validator("course_code", "title", "description", "semester", "lecturer_id", mode="before")
     @classmethod
