@@ -1,34 +1,114 @@
 from collections.abc import Callable
+from contextlib import contextmanager
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from httpx import RequestError
+from postgrest.exceptions import APIError
+from supabase_auth.errors import AuthApiError
 
+from .repository import CourseStoreError, CourseStoreNotConfigured
 from .schemas import (
     Course,
+    CourseCreateRequest,
+    CourseDetails,
     CourseDraftCreateRequest,
     CourseListResponse,
+    CourseResponse,
     CourseStatusUpdateRequest,
+    CourseSummary,
+    EnrollStudentRequest,
+    UpdateCourseRequest,
 )
-from .repository import CourseStoreError, CourseStoreNotConfigured
 from .service import (
+    CourseNotEditableError,
     CoursePersistenceNotConfigured,
+    EnrollmentAuthenticationError,
+    EnrollmentConfigurationError,
+    EnrollmentPermissionError,
     InvalidCourseStatus,
+    StudentAlreadyEnrolledError,
+    create_course,
+    enroll_student_with_token,
     get_courses_for_user,
+    get_editable_course,
+    get_my_courses,
+    list_courses,
     save_course,
     update_course_status,
+    update_editable_course,
 )
 
 router = APIRouter(prefix="/api/courses", tags=["Courses"])
+bearer_auth = HTTPBearer(auto_error=False)
 
 
-@router.get("", response_model=CourseListResponse)
-def list_courses(user_id: UUID, request: Request):
+def unauthorized(detail: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def require_access_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_auth),
+) -> str:
+    if credentials is None:
+        raise unauthorized("יש להתחבר כדי להמשיך.")
+    return credentials.credentials
+
+
+@contextmanager
+def handle_course_errors(failure_detail: str):
+    try:
+        yield
+    except EnrollmentAuthenticationError as error:
+        raise unauthorized("יש להתחבר מחדש.") from error
+    except AuthApiError as error:
+        if error.status in (400, 401, 403):
+            raise unauthorized("יש להתחבר מחדש.") from error
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="שירות ההתחברות אינו זמין.",
+        ) from error
+    except EnrollmentConfigurationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="שירות הקורסים אינו מוגדר.",
+        ) from error
+    except CourseNotEditableError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except EnrollmentPermissionError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
+    except StudentAlreadyEnrolledError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except APIError as error:
+        if error.code == "42501":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="אין הרשאה לבצע את הפעולה.",
+            ) from error
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=failure_detail) from error
+    except RequestError as error:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=failure_detail) from error
+
+
+@router.get(
+    "",
+    response_model=CourseListResponse | list[CourseResponse],
+)
+def list_courses_route(request: Request, user_id: UUID | None = None):
+    if user_id is None:
+        return list_courses()
+
     load = getattr(request.app.state, "course_list_callback", None)
     try:
         viewer, courses = get_courses_for_user(user_id=user_id, load=load)
         return CourseListResponse(user=viewer, courses=courses)
     except PermissionError as error:
-        raise HTTPException(status_code=403, detail=str(error)) from error
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
     except CoursePersistenceNotConfigured as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -46,9 +126,21 @@ def list_courses(user_id: UUID, request: Request):
         ) from error
 
 
-@router.post("", response_model=Course, status_code=status.HTTP_201_CREATED)
-def create_course_draft(request_data: CourseDraftCreateRequest, request: Request):
-    persist = getattr(request.app.state, "course_draft_persist_callback", None)
+@router.post(
+    "",
+    response_model=Course | CourseResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_course_route(
+    request_data: CourseDraftCreateRequest | CourseCreateRequest,
+    request: Request,
+):
+    if isinstance(request_data, CourseCreateRequest):
+        return create_course(request_data)
+
+    persist: Callable[[Course], Course] | None = getattr(
+        request.app.state, "course_draft_persist_callback", None
+    )
     course_data = request_data.model_dump(exclude={"user_id"})
     try:
         return save_course(
@@ -57,9 +149,9 @@ def create_course_draft(request_data: CourseDraftCreateRequest, request: Request
             persist=persist,
         )
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     except PermissionError as error:
-        raise HTTPException(status_code=403, detail=str(error)) from error
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
     except CoursePersistenceNotConfigured as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -101,11 +193,11 @@ def change_course_status(
             load=load,
         )
     except InvalidCourseStatus as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from error
     except LookupError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     except PermissionError as error:
-        raise HTTPException(status_code=403, detail=str(error)) from error
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
     except CoursePersistenceNotConfigured as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -126,3 +218,39 @@ def change_course_status(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Course storage returned an invalid result",
         ) from error
+
+
+@router.post("/{course_id}/enrollments", status_code=status.HTTP_204_NO_CONTENT)
+def enroll_student_route(
+    course_id: UUID,
+    request_data: EnrollStudentRequest,
+    access_token: str = Depends(require_access_token),
+) -> Response:
+    with handle_course_errors("שמירת השיוך נכשלה."):
+        enroll_student_with_token(access_token, course_id, request_data.user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/mine", response_model=list[CourseSummary])
+def my_courses_route(access_token: str = Depends(require_access_token)):
+    with handle_course_errors("לא ניתן לטעון את הקורסים כרגע."):
+        return get_my_courses(access_token)
+
+
+@router.get("/{course_id}/edit", response_model=CourseDetails)
+def get_course_for_edit_route(
+    course_id: UUID,
+    access_token: str = Depends(require_access_token),
+):
+    with handle_course_errors("לא ניתן לטעון את פרטי הקורס כרגע."):
+        return get_editable_course(access_token, course_id)
+
+
+@router.put("/{course_id}/edit", response_model=CourseDetails)
+def update_course_route(
+    course_id: UUID,
+    request_data: UpdateCourseRequest,
+    access_token: str = Depends(require_access_token),
+):
+    with handle_course_errors("שמירת פרטי הקורס נכשלה."):
+        return update_editable_course(access_token, course_id, request_data)

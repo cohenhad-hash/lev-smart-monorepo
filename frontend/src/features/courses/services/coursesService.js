@@ -1,4 +1,7 @@
+import { lecturers, tas, semesters } from "./mockData.js";
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const inMemoryCourses = [];
 
 async function responseError(response, fallback) {
   try {
@@ -62,4 +65,57 @@ export async function updateCourseStatus(courseId, userId, status) {
     throw new Error("התקבל סטטוס לא צפוי משירות הקורסים.");
   }
   return course;
+}
+
+export async function createCourse(courseData) {
+  const payload = {
+    course_code: courseData.course_code,
+    title: courseData.title,
+    description: courseData.description,
+    semester: courseData.semester,
+    lecturer_id: courseData.lecturer_id,
+    ta_ids: Array.isArray(courseData.ta_ids) ? courseData.ta_ids : [],
+    syllabus_url: courseData.syllabus_url || "",
+  };
+  const response = await fetch(`${API_BASE_URL}/api/courses`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    throw new Error(data?.detail || "Failed to create course");
+  }
+
+  inMemoryCourses.push(data);
+  return data;
+}
+
+export function getCourses() {
+  return Promise.resolve([...inMemoryCourses]);
+}
+
+export function getCourseById(courseId) {
+  return Promise.resolve(
+    inMemoryCourses.find((course) => course.id === courseId || course.course_id === courseId) || null,
+  );
+}
+
+export function getLecturers() {
+  return Promise.resolve(lecturers);
+}
+
+export function getTAs() {
+  return Promise.resolve(tas);
+}
+
+export function getSemesters() {
+  return Promise.resolve(semesters);
 }

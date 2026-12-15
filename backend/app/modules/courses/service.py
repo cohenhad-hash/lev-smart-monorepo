@@ -1,11 +1,29 @@
 import json
+import os
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from .schemas import Course, CourseViewer
+from fastapi import HTTPException, status
+from postgrest.exceptions import APIError
+from supabase import Client, create_client
+
+from .repository import (
+    get_course_for_edit,
+    get_course_lecturer_id,
+    insert_student_enrollment,
+    list_student_courses,
+    update_course_details,
+)
+from .schemas import (
+    Course,
+    CourseCreateRequest,
+    CourseResponse,
+    CourseViewer,
+    UpdateCourseRequest,
+)
 
 _MOCK_USERS_PATH = Path(__file__).with_name("mock_users.json")
 _ALLOWED_ROLES = {"lecturer", "admin"}
@@ -17,6 +35,26 @@ class CoursePersistenceNotConfigured(RuntimeError):
 
 
 class InvalidCourseStatus(ValueError):
+    pass
+
+
+class EnrollmentPermissionError(Exception):
+    pass
+
+
+class StudentAlreadyEnrolledError(Exception):
+    pass
+
+
+class EnrollmentConfigurationError(Exception):
+    pass
+
+
+class EnrollmentAuthenticationError(Exception):
+    pass
+
+
+class CourseNotEditableError(Exception):
     pass
 
 
@@ -36,7 +74,6 @@ def _find_user(user_id: UUID, users_path: Path) -> dict[str, Any] | None:
             raise ValueError("Each mock user must have a valid UUID id") from error
         if matches_user:
             return user
-
     return None
 
 
@@ -66,7 +103,6 @@ def filter_courses_for_user(
     role = user.get("role")
     if role == "admin":
         return list(courses)
-
     if role == "student":
         enrolled_course_ids = _uuid_set(user.get("enrolledCourseIds"))
         return [
@@ -74,7 +110,6 @@ def filter_courses_for_user(
             for course in courses
             if course.status == "published" and course.course_id in enrolled_course_ids
         ]
-
     if role != "lecturer":
         return []
 
@@ -122,20 +157,16 @@ def update_course_status(
     user = _find_user(user_id, users_path)
     if user is None:
         raise PermissionError("User is not authorized to update courses")
-
     if load is None or persist is None:
         raise CoursePersistenceNotConfigured("Course storage is not configured")
-    course = load(course_id)
 
+    course = load(course_id)
     is_admin = user["role"] == "admin"
     taught_course_ids = _uuid_set(user.get("taughtCourseIds"))
-    is_assigned_lecturer = (
-        user["role"] == "lecturer"
-        and (
-            course.course_id in taught_course_ids
-            or course.lecturer_id == user_id
-            or user_id in course.ta_ids
-        )
+    is_assigned_lecturer = user["role"] == "lecturer" and (
+        course.course_id in taught_course_ids
+        or course.lecturer_id == user_id
+        or user_id in course.ta_ids
     )
     if not (is_admin or is_assigned_lecturer):
         raise PermissionError("Only the course lecturer or an admin can update its status")
@@ -170,6 +201,7 @@ def save_course(
             raise ValueError("An admin must assign a lecturer to the course")
         lecturer_id = UUID(str(requested_lecturer_id))
 
+    ta_ids = list(dict.fromkeys(course_data.get("ta_ids", [])))
     course = Course(
         course_id=uuid4(),
         course_code=course_data["course_code"],
@@ -177,7 +209,7 @@ def save_course(
         description=course_data.get("description", ""),
         semester=course_data["semester"],
         lecturer_id=lecturer_id,
-        ta_ids=course_data.get("ta_ids", []),
+        ta_ids=ta_ids,
         syllabus_url=course_data.get("syllabus_url", ""),
         created_at=datetime.now(timezone.utc),
         status="draft",
@@ -186,3 +218,129 @@ def save_course(
     if not isinstance(saved_course, Course) or saved_course.course_id != course.course_id:
         raise RuntimeError("Course persistence returned an invalid result")
     return saved_course
+
+
+def get_authenticated_client(access_token: str) -> tuple[Client, UUID]:
+    supabase_url = os.getenv("SUPABASE_URL")
+    supabase_key = os.getenv("SUPABASE_ANON_KEY")
+    if not supabase_url or not supabase_key:
+        raise EnrollmentConfigurationError("Supabase configuration is missing.")
+
+    client = create_client(supabase_url, supabase_key)
+    response = client.auth.get_user(access_token)
+    if response is None or response.user is None:
+        raise EnrollmentAuthenticationError("Authentication is required.")
+
+    client.postgrest.auth(access_token)
+    return client, UUID(str(response.user.id))
+
+
+def enroll_student(
+    client: Client,
+    course_id: UUID,
+    user_id: UUID,
+    requester_id: UUID,
+) -> None:
+    lecturer_id = get_course_lecturer_id(client, course_id)
+    if lecturer_id != requester_id:
+        raise EnrollmentPermissionError("אין לך הרשאה לשייך סטודנטים לקורס הזה.")
+
+    try:
+        insert_student_enrollment(client, course_id, user_id)
+    except APIError as error:
+        if error.code == "23505":
+            raise StudentAlreadyEnrolledError("הסטודנט כבר משויך לקורס.") from error
+        raise
+
+
+def enroll_student_with_token(access_token: str, course_id: UUID, user_id: UUID) -> None:
+    client, requester_id = get_authenticated_client(access_token)
+    enroll_student(client, course_id, user_id, requester_id)
+
+
+def get_my_courses(access_token: str) -> list[dict]:
+    client, student_id = get_authenticated_client(access_token)
+    return list_student_courses(client, student_id)
+
+
+def get_editable_course(access_token: str, course_id: UUID) -> dict:
+    client, lecturer_id = get_authenticated_client(access_token)
+    course = get_course_for_edit(client, course_id, lecturer_id)
+    if course is None:
+        raise CourseNotEditableError("הקורס אינו זמין לעריכה.")
+    return course
+
+
+def update_editable_course(
+    access_token: str,
+    course_id: UUID,
+    request: UpdateCourseRequest,
+) -> dict:
+    client, lecturer_id = get_authenticated_client(access_token)
+    course = update_course_details(
+        client,
+        course_id,
+        lecturer_id,
+        request.model_dump(mode="json"),
+    )
+    if course is None:
+        raise CourseNotEditableError("הקורס אינו זמין לעריכה.")
+    return course
+
+
+# Backward-compatible in-memory flow used by the existing course-creation demo.
+_courses_db: list[dict] = []
+_enrollments_db: list[dict] = []
+
+
+def reset_store() -> None:
+    """Clear the in-memory stores used by the course creation demo tests."""
+    _courses_db.clear()
+    _enrollments_db.clear()
+
+
+def _dedupe_preserve_order(items: list[str]) -> list[str]:
+    return list(dict.fromkeys(items or []))
+
+
+def create_course(payload: CourseCreateRequest) -> CourseResponse:
+    for existing in _courses_db:
+        if (
+            existing["course_code"].lower() == payload.course_code.lower()
+            and existing["semester"] == payload.semester
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Course with this code already exists for this semester",
+            )
+
+    course_id = str(uuid4())
+    created_at = datetime.now(timezone.utc)
+    ta_ids = _dedupe_preserve_order(payload.ta_ids)
+    course_record = {
+        "id": course_id,
+        "course_code": payload.course_code,
+        "title": payload.title,
+        "description": payload.description,
+        "semester": payload.semester,
+        "lecturer_id": payload.lecturer_id,
+        "ta_ids": ta_ids,
+        "syllabus_url": payload.syllabus_url or "",
+        "created_at": created_at,
+        "status": "draft",
+    }
+    _courses_db.append(course_record)
+    for teaching_assistant_id in ta_ids:
+        _enrollments_db.append(
+            {
+                "course_id": course_id,
+                "user_id": teaching_assistant_id,
+                "role": "ta",
+                "enrolled_at": created_at,
+            }
+        )
+    return CourseResponse(**course_record)
+
+
+def list_courses() -> list[CourseResponse]:
+    return [CourseResponse(**course) for course in _courses_db]

@@ -10,6 +10,8 @@ from supabase import Client, SupabaseException, create_client
 
 from .schemas import Course
 
+COURSE_EDIT_FIELDS = "id, course_id, course_code, title, description, semester, syllabus_url"
+
 
 class CourseStoreNotConfigured(RuntimeError):
     pass
@@ -77,11 +79,13 @@ def load_courses() -> list[Course]:
 
 
 def persist_course_draft(course: Course) -> Course:
+    course_data = course.model_dump(mode="json")
+    course_data["id"] = course_data["course_id"]
     try:
         response = (
             _get_supabase_client()
             .table("courses")
-            .insert(course.model_dump(mode="json"))
+            .insert(course_data)
             .select("*")
             .execute()
         )
@@ -113,3 +117,73 @@ def persist_course_status(course: Course) -> Course:
     if not rows:
         raise LookupError("Course not found")
     return _parse_course(rows[0])
+
+
+def insert_student_enrollment(client: Client, course_id: UUID, user_id: UUID) -> None:
+    client.table("course_enrollments").insert(
+        {
+            "course_id": str(course_id),
+            "user_id": str(user_id),
+            "role": "student",
+        },
+        returning="minimal",
+    ).execute()
+
+
+def get_course_lecturer_id(client: Client, course_id: UUID) -> UUID | None:
+    result = (
+        client.table("courses")
+        .select("lecturer_id")
+        .eq("course_id", str(course_id))
+        .limit(1)
+        .execute()
+    )
+    if not result.data:
+        return None
+    return UUID(result.data[0]["lecturer_id"])
+
+
+def list_student_courses(client: Client, student_id: UUID) -> list[dict]:
+    result = (
+        client.table("course_enrollments")
+        .select("courses!inner(id, course_id, course_code, title)")
+        .eq("user_id", str(student_id))
+        .eq("role", "student")
+        .execute()
+    )
+    return [row["courses"] for row in result.data]
+
+
+def get_course_for_edit(
+    client: Client, course_id: UUID, lecturer_id: UUID
+) -> dict | None:
+    result = (
+        client.table("courses")
+        .select(COURSE_EDIT_FIELDS)
+        .eq("course_id", str(course_id))
+        .eq("lecturer_id", str(lecturer_id))
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def update_course_details(
+    client: Client,
+    course_id: UUID,
+    lecturer_id: UUID,
+    changes: dict[str, str | None],
+) -> dict | None:
+    db_changes = {
+        key: (value or "") if key in {"description", "semester", "syllabus_url"} else value
+        for key, value in changes.items()
+    }
+    result = (
+        client.table("courses")
+        .update(db_changes)
+        .eq("course_id", str(course_id))
+        .eq("lecturer_id", str(lecturer_id))
+        .select(COURSE_EDIT_FIELDS)
+        .execute()
+    )
+    return result.data[0] if result.data else None
