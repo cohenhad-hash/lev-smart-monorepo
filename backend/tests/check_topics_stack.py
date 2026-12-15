@@ -68,9 +68,23 @@ def run(browser):
         endpoint.locator(".opblock-summary").click(timeout=15000)
         endpoint.get_by_role("button", name="Try it out").click()
         endpoint.locator("input").first.fill(course)
-        endpoint.get_by_role("button", name="Execute").click()
-        expect(endpoint.locator(".live-responses-table .response-col_status")).to_contain_text("401")
+        with docs.expect_response(lambda response: response.url == API + path) as result:
+            endpoint.get_by_role("button", name="Execute").click()
+        assert result.value.status == 401
         print("PASS: Swagger anonymous request rejected")
+
+        editor = browser.new_page()
+        editor.goto(WEB)
+        editor.evaluate("value => sessionStorage.setItem('accessToken', value)", instructor)
+        editor.goto(f"{WEB}/courses/{course}/edit")
+        editor.locator("#title").fill("Database Systems")
+        with editor.expect_response(lambda r: r.request.method == "PUT") as update:
+            editor.get_by_role("button", name="שמירת שינויים").click()
+        assert update.value.status == 200, update.value.status
+        editor.reload()
+        expect(editor.locator("#title")).to_have_value("Database Systems")
+        expect(editor.locator(".course-topics li")).to_have_count(1)
+        print("PASS: course editing preserves the topic")
 
 
 if __name__ == "__main__":
