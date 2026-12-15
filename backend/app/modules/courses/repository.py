@@ -114,3 +114,27 @@ def update_course_details(
     )
 
     return result.data[0] if result.data else None
+
+
+def is_enrolled_student(client: Client, course_id: UUID, user_id: UUID) -> bool:
+    result = (
+        client.table("course_enrollments").select("id")
+        .eq("course_id", str(course_id)).eq("user_id", str(user_id))
+        .eq("role", "student").limit(1).execute()
+    )
+    return bool(result.data)
+
+
+def insert_topic(client: Client, course_id: UUID, name: str) -> dict:
+    result = client.table("course_topics").insert(
+        {"course_id": str(course_id), "name": name}
+    ).execute()
+    return result.data[0]
+
+
+def list_topics(client: Client, course_id: UUID) -> list[dict]:
+    return (
+        client.table("course_topics").select("id, course_id, name")
+        .eq("course_id", str(course_id)).order("created_at").order("id")
+        .execute().data
+    )

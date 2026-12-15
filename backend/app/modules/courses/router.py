@@ -12,6 +12,8 @@ from .schemas import (
     CourseDetails,
     CourseResponse,
     CourseSummary,
+    CourseTopic,
+    TopicCreate,
     EnrollmentByEmail,
     StudentCourse,
     EnrollStudentRequest,
@@ -19,6 +21,9 @@ from .schemas import (
 )
 from .service import (
     CourseNotEditableError,
+    CourseUnavailableError,
+    create_topic,
+    get_topics,
     EnrollmentAuthenticationError,
     EnrollmentConfigurationError,
     EnrollmentPermissionError,
@@ -69,7 +74,7 @@ def handle_course_errors(failure_detail: str):
         raise HTTPException(
             status_code=503, detail="שירות הקורסים אינו מוגדר."
         ) from exc
-    except (CourseNotEditableError, StudentNotFoundError) as exc:
+    except (CourseNotEditableError, CourseUnavailableError, StudentNotFoundError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except EnrollmentPermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -137,3 +142,17 @@ def create_course_route(payload: CourseCreateRequest):
 @router.get("", response_model=list[CourseResponse])
 def list_courses_route():
     return list_courses()
+
+
+@router.post("/{course_id}/topics", response_model=CourseTopic, status_code=201)
+def create_topic_route(
+    course_id: UUID, request: TopicCreate, token: str = Depends(require_access_token)
+):
+    with handle_course_errors("שמירת הנושא נכשלה."):
+        return create_topic(token, course_id, request)
+
+
+@router.get("/{course_id}/topics", response_model=list[CourseTopic])
+def topics_route(course_id: UUID, token: str = Depends(require_access_token)):
+    with handle_course_errors("טעינת הנושאים נכשלה."):
+        return get_topics(token, course_id)

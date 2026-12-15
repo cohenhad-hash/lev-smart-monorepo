@@ -9,6 +9,9 @@ from supabase import Client, create_client
 
 from .repository import (
     find_student,
+    insert_topic,
+    is_enrolled_student,
+    list_topics,
     list_teaching_courses,
     get_course_for_edit,
     get_course_lecturer_id,
@@ -16,7 +19,7 @@ from .repository import (
     list_student_courses,
     update_course_details,
 )
-from .schemas import CourseCreateRequest, CourseResponse, UpdateCourseRequest
+from .schemas import CourseCreateRequest, CourseResponse, TopicCreate, UpdateCourseRequest
 
 
 class StudentNotFoundError(Exception):
@@ -199,3 +202,27 @@ def create_course(payload: CourseCreateRequest) -> CourseResponse:
 
 def list_courses() -> list[CourseResponse]:
     return [CourseResponse(**c) for c in _courses_db]
+
+
+class CourseUnavailableError(Exception):
+    pass
+
+
+def topic_client(token: str, course_id: UUID, *, writing: bool) -> Client:
+    client, user_id = get_authenticated_client(token)
+    owner = get_course_lecturer_id(client, course_id)
+    if owner is None:
+        raise CourseUnavailableError("הקורס אינו זמין.")
+    if owner != user_id and (writing or not is_enrolled_student(client, course_id, user_id)):
+        raise EnrollmentPermissionError("אין לך הרשאה לפעולה זו בקורס.")
+    return client
+
+
+def create_topic(token: str, course_id: UUID, request: TopicCreate) -> dict:
+    client = topic_client(token, course_id, writing=True)
+    return insert_topic(client, course_id, request.name)
+
+
+def get_topics(token: str, course_id: UUID) -> list[dict]:
+    client = topic_client(token, course_id, writing=False)
+    return list_topics(client, course_id)

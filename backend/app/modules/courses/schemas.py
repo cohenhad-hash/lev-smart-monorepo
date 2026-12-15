@@ -78,3 +78,14 @@ class CourseResponse(BaseModel):
     ta_ids: list[str] = Field(default_factory=list)
     syllabus_url: str | None = ""
     created_at: datetime
+
+
+class TopicCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(strict=True, min_length=1, max_length=120, pattern=r"^[^\p{Cc}]+$")
+
+
+class CourseTopic(BaseModel):
+    id: UUID
+    course_id: UUID
+    name: str
