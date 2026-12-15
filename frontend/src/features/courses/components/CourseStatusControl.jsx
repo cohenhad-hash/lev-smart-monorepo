@@ -5,27 +5,34 @@ export function canPublishCourse(user, course) {
   if (!user || !course) return false;
   if (user.role === "admin") return true;
   return user.role === "lecturer" &&
-    (user.id === course.lecturer_id || course.ta_ids?.includes(user.id));
+    (
+      user.id === course.lecturer_id ||
+      course.ta_ids?.includes(user.id) ||
+      user.taughtCourseIds?.includes(course.course_id)
+    );
 }
 
 export default function CourseStatusControl({
   course,
   user,
   onStatusUpdate = updateCourseStatus,
+  onCourseStatusUpdated,
 }) {
   const [status, setStatus] = useState(course.status || "draft");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const canPublish = canPublishCourse(user, course);
 
-  async function publishCourse() {
+  async function updateStatus() {
+    const nextStatus = status === "draft" ? "published" : "draft";
     setIsSaving(true);
     setError("");
     try {
-      const updatedCourse = await onStatusUpdate(course.course_id, user.id, "published");
+      const updatedCourse = await onStatusUpdate(course.course_id, user.id, nextStatus);
       setStatus(updatedCourse.status);
+      onCourseStatusUpdated?.(updatedCourse);
     } catch (requestError) {
-      setError(requestError.message || "לא ניתן לפרסם את הקורס.");
+      setError(requestError.message || "לא ניתן לעדכן את סטטוס הקורס.");
     } finally {
       setIsSaving(false);
     }
@@ -43,10 +50,20 @@ export default function CourseStatusControl({
         <button
           className="primary-button"
           type="button"
-          onClick={publishCourse}
+          onClick={updateStatus}
           disabled={isSaving}
         >
           {isSaving ? "מפרסם..." : "פרסם קורס"}
+        </button>
+      )}
+      {canPublish && status === "published" && (
+        <button
+          className="secondary-button"
+          type="button"
+          onClick={updateStatus}
+          disabled={isSaving}
+        >
+          {isSaving ? "שומר..." : "שמור כטיוטה"}
         </button>
       )}
       {error && <p className="course-publish-error" role="alert">{error}</p>}

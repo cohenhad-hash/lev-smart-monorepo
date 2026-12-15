@@ -1,13 +1,15 @@
 import json
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from .schemas import Course
+from .schemas import Course, CourseViewer
 
 _MOCK_USERS_PATH = Path(__file__).with_name("mock_users.json")
 _ALLOWED_ROLES = {"lecturer", "admin"}
+_VIEWER_ROLES = {"student", "lecturer", "admin"}
 
 
 class CoursePersistenceNotConfigured(RuntimeError):
@@ -36,11 +38,6 @@ def _find_user(user_id: UUID, users_path: Path) -> dict[str, Any] | None:
             return user
 
     return None
-
-
-def _user_can_save_course(user_id: UUID, users_path: Path) -> bool:
-    user = _find_user(user_id, users_path)
-    return user is not None and user["role"] in _ALLOWED_ROLES
 
 
 def _uuid_set(values: Any) -> set[UUID]:
@@ -91,6 +88,25 @@ def filter_courses_for_user(
     ]
 
 
+def get_courses_for_user(
+    user_id: UUID,
+    load: Callable[[], list[Course]] | None = None,
+    users_path: Path = _MOCK_USERS_PATH,
+) -> tuple[CourseViewer, list[Course]]:
+    user = _find_user(user_id, users_path)
+    if user is None or user.get("role") not in _VIEWER_ROLES:
+        raise PermissionError("User is not authorized to view courses")
+    if load is None:
+        raise CoursePersistenceNotConfigured("Course storage is not configured")
+
+    viewer = CourseViewer(
+        id=user_id,
+        role=user["role"],
+        taughtCourseIds=_uuid_set(user.get("taughtCourseIds")),
+    )
+    return viewer, filter_courses_for_user(user, load())
+
+
 def update_course_status(
     course_id: UUID,
     user_id: UUID,
@@ -112,9 +128,14 @@ def update_course_status(
     course = load(course_id)
 
     is_admin = user["role"] == "admin"
+    taught_course_ids = _uuid_set(user.get("taughtCourseIds"))
     is_assigned_lecturer = (
         user["role"] == "lecturer"
-        and (course.lecturer_id == user_id or user_id in course.ta_ids)
+        and (
+            course.course_id in taught_course_ids
+            or course.lecturer_id == user_id
+            or user_id in course.ta_ids
+        )
     )
     if not (is_admin or is_assigned_lecturer):
         raise PermissionError("Only the course lecturer or an admin can update its status")
@@ -129,13 +150,39 @@ def update_course_status(
 def save_course(
     course_data: Mapping[str, Any],
     saving_user_id: UUID,
-    persist: Callable[[Course], None],
+    persist: Callable[[Course], Course] | None = None,
     users_path: Path = _MOCK_USERS_PATH,
 ) -> Course:
-    """Validate authorization and course data, then persist using the provided repository."""
-    if not _user_can_save_course(saving_user_id, users_path):
+    """Create and persist a draft course for an authorized lecturer or admin."""
+    user = _find_user(saving_user_id, users_path)
+    if user is None or user.get("role") not in _ALLOWED_ROLES:
         raise PermissionError("Only lecturers and admins can save courses")
+    if persist is None:
+        raise CoursePersistenceNotConfigured("Course storage is not configured")
 
-    course = Course(**course_data)
-    persist(course)
-    return course
+    requested_lecturer_id = course_data.get("lecturer_id")
+    if user["role"] == "lecturer":
+        if requested_lecturer_id is not None and UUID(str(requested_lecturer_id)) != saving_user_id:
+            raise PermissionError("Lecturers can only save their own courses")
+        lecturer_id = saving_user_id
+    else:
+        if requested_lecturer_id is None:
+            raise ValueError("An admin must assign a lecturer to the course")
+        lecturer_id = UUID(str(requested_lecturer_id))
+
+    course = Course(
+        course_id=uuid4(),
+        course_code=course_data["course_code"],
+        title=course_data["title"],
+        description=course_data.get("description", ""),
+        semester=course_data["semester"],
+        lecturer_id=lecturer_id,
+        ta_ids=course_data.get("ta_ids", []),
+        syllabus_url=course_data.get("syllabus_url", ""),
+        created_at=datetime.now(timezone.utc),
+        status="draft",
+    )
+    saved_course = persist(course)
+    if not isinstance(saved_course, Course) or saved_course.course_id != course.course_id:
+        raise RuntimeError("Course persistence returned an invalid result")
+    return saved_course

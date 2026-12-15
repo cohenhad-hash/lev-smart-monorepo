@@ -89,6 +89,25 @@ class CourseVisibilityTests(unittest.TestCase):
 
         self.assertEqual(filter_courses_for_user(lecturer, [assigned_draft]), [assigned_draft])
 
+    def test_lecturer_can_update_course_listed_in_taught_course_ids(self):
+        lecturer = self.get_user("lecturer")
+        course = self.make_course(
+            lecturer["taughtCourseIds"][0],
+            lecturer_id="00000000-0000-0000-0000-000000000099",
+        )
+        persisted = []
+
+        updated = update_course_status(
+            course_id=course.course_id,
+            user_id=UUID(lecturer["id"]),
+            status="published",
+            load=lambda _course_id: course,
+            persist=lambda value: persisted.append(value) or value,
+        )
+
+        self.assertEqual(updated.status, "published")
+        self.assertEqual(persisted, [updated])
+
     def test_admin_sees_all_draft_and_published_courses(self):
         admin = self.get_user("admin")
         courses = [

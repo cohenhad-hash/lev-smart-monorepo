@@ -1,22 +1,13 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import CourseDraftForm from "../../courses/components/CourseDraftForm.jsx";
 import CourseStatusControl from "../../courses/components/CourseStatusControl.jsx";
+import {
+  createCourseDraft,
+  listCoursesForUser,
+} from "../../courses/services/coursesService.js";
 
-const demoCourse = {
-  course_id: "4c95ce8a-8d01-4b6f-9f63-3ef9ab1d9e22",
-  course_code: "CS101",
-  title: "מבוא להנדסת תוכנה",
-  description: "תיאור הקורס והדרישות",
-  semester: "תשפ\"ז א'",
-  lecturer_id: "00000000-0000-0000-0000-000000000003",
-  ta_ids: [],
-  syllabus_url: "https://supabase-storage-url/syllabus.pdf",
-  created_at: "2026-11-25T10:00:00Z",
-  status: "draft",
-};
-const demoUser = {
-  id: "00000000-0000-0000-0000-000000000003",
-  role: "lecturer",
-};
+const courseUserId = (import.meta.env.VITE_COURSE_USER_ID || "").trim();
 
 const features = [
   { icon: "✦", title: "עוזר למידה אישי", description: "שאלו שאלות, בקשו הסברים וקבלו עזרה בלמידה בעזרת AI.", status: "זמין עכשיו", active: true },
@@ -25,6 +16,41 @@ const features = [
 ];
 
 export default function HomePage() {
+  const [courseViewer, setCourseViewer] = useState(null);
+  const [courses, setCourses] = useState([]);
+  const [isLoadingCourses, setIsLoadingCourses] = useState(Boolean(courseUserId));
+  const [courseError, setCourseError] = useState("");
+
+  useEffect(() => {
+    if (!courseUserId) return undefined;
+    let active = true;
+    listCoursesForUser(courseUserId)
+      .then((result) => {
+        if (!active) return;
+        setCourseViewer(result.user);
+        setCourses(result.courses);
+      })
+      .catch((error) => {
+        if (active) setCourseError(error.message || "לא ניתן לטעון את הקורסים.");
+      })
+      .finally(() => {
+        if (active) setIsLoadingCourses(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function addCourse(course) {
+    setCourses((current) => [...current, course]);
+  }
+
+  function replaceCourse(updatedCourse) {
+    setCourses((current) => current.map((course) =>
+      course.course_id === updatedCourse.course_id ? updatedCourse : course
+    ));
+  }
+
   return (
     <div className="page home-page">
       <section className="hero">
@@ -57,7 +83,35 @@ export default function HomePage() {
           </article>
         ))}
       </section>
-      <CourseStatusControl course={demoCourse} user={demoUser} />
+      <section className="courses-section" aria-labelledby="courses-heading">
+        <div className="section-heading">
+          <div><span className="eyebrow">ניהול וצפייה</span><h2 id="courses-heading">הקורסים שלי</h2></div>
+        </div>
+        {!courseUserId && (
+          <p className="course-message" role="status">
+            יש להגדיר VITE_COURSE_USER_ID בקובץ הסביבה כדי לטעון קורסים.
+          </p>
+        )}
+        {isLoadingCourses && <p className="course-message" role="status">טוען קורסים...</p>}
+        {courseError && <p className="course-publish-error" role="alert">{courseError}</p>}
+        {!isLoadingCourses && !courseError && courseUserId && courses.length === 0 && (
+          <p className="course-message">לא נמצאו קורסים שזמינים למשתמש הזה.</p>
+        )}
+        {courses.map((course) => (
+          <CourseStatusControl
+            key={course.course_id}
+            course={course}
+            user={courseViewer}
+            onCourseStatusUpdated={replaceCourse}
+          />
+        ))}
+        {courseViewer?.role === "lecturer" && (
+          <CourseDraftForm
+            onSave={(courseData) => createCourseDraft(courseViewer.id, courseData)}
+            onCourseCreated={addCourse}
+          />
+        )}
+      </section>
       <section className="home-tip">
         <span className="tip-icon">✧</span>
         <div><strong>טיפ קטן להתחלה</strong><p>אפשר לבקש מעוזר ה־AI להסביר נושא, לתת דוגמאות או לעזור להבין שאלה.</p></div>

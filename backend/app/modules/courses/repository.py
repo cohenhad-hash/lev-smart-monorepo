@@ -64,6 +64,36 @@ def load_course(course_id: UUID) -> Course:
     return _parse_course(rows[0])
 
 
+def load_courses() -> list[Course]:
+    try:
+        response = _get_supabase_client().table("courses").select("*").execute()
+    except (APIError, httpx.HTTPError, SupabaseException) as error:
+        raise CourseStoreError("Supabase could not read courses") from error
+
+    rows = response.data
+    if not isinstance(rows, list):
+        raise CourseStoreError("Supabase returned an invalid courses query result")
+    return [_parse_course(row) for row in rows]
+
+
+def persist_course_draft(course: Course) -> Course:
+    try:
+        response = (
+            _get_supabase_client()
+            .table("courses")
+            .insert(course.model_dump(mode="json"))
+            .select("*")
+            .execute()
+        )
+    except (APIError, httpx.HTTPError, SupabaseException) as error:
+        raise CourseStoreError("Supabase could not save the course draft") from error
+
+    rows = response.data
+    if not isinstance(rows, list) or not rows:
+        raise CourseStoreError("Supabase returned an invalid course insert result")
+    return _parse_course(rows[0])
+
+
 def persist_course_status(course: Course) -> Course:
     try:
         response = (

@@ -31,4 +31,4 @@ $$;
 
 alter table public.courses enable row level security;
 
-grant select, update on table public.courses to service_role;
+grant select, insert, update on table public.courses to service_role;

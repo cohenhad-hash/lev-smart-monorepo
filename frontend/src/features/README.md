@@ -26,4 +26,4 @@ Suggested implementation flow:
 
 Do not copy the AI Assistant implementation blindly. Follow its structure, but adapt the files to the new feature.
 
-The courses status control uses the mock lecturer/course data in the home page and calls `PATCH /api/courses/{course_id}/status` through `features/courses/services/coursesService.js`. Configure the backend persistence callback before expecting status changes to be saved. The mock identity is for development only and must be replaced with the authenticated session user in production.
+The home page loads courses from `GET /api/courses?user_id=<uuid>`, creates lecturer drafts through `POST /api/courses`, and changes status through `PATCH /api/courses/{course_id}/status`, all via `features/courses/services/coursesService.js`. Set `VITE_COURSE_USER_ID` in the root `.env` to an ID from the backend's mock users to load the relevant course view; Docker Compose forwards it to Vite. This mock identity is for development only and must be replaced with the authenticated session user in production. Supabase persistence requires the backend `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the courses migration.
