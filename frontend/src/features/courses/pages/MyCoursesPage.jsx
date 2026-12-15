@@ -1,3 +1,4 @@
+import CourseTopics from "../components/CourseTopics.jsx";
 import { useEffect, useState } from "react";
 import { fetchMyCourses } from "../services/myCoursesService.js";
 
@@ -45,6 +46,7 @@ export default function MyCoursesPage({ accessToken }) {
                 מרצה: {course.lecturer_name || (!course.lecturer_email && "פרטי המרצה אינם זמינים")}
                 {course.lecturer_email && <bdi> {course.lecturer_email}</bdi>}
               </div>
+              <CourseTopics courseId={course.id} accessToken={accessToken} />
             </li>
           ))}
         </ul>
