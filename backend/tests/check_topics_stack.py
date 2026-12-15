@@ -1,0 +1,82 @@
+"""Run only on a disposable local Supabase instance and Compose stack."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+import secrets
+from uuid import uuid4
+
+import httpx
+from playwright.sync_api import expect, sync_playwright
+
+API = "http://localhost:8000"
+WEB = "http://localhost:5173"
+LOCAL = "http://127.0.0.1:54321"
+
+
+def user():
+    credentials = {"email": f"{uuid4().hex}@example.com", "password": secrets.token_urlsafe(24)}
+    response = httpx.post(f"{LOCAL}/auth/v1/signup", json=credentials,
+                          headers={"apikey": os.environ["ANON_KEY"]})
+    response.raise_for_status()
+    data = response.json()
+    return data["user"]["id"], data["access_token"]
+
+
+def run(browser):
+    owner, instructor = user()
+    student, learner = user()
+    _, outsider = user()
+    course, other = str(uuid4()), str(uuid4())
+    admin = os.environ["SERVICE_ROLE_KEY"]
+    headers = {"apikey": admin, "Authorization": f"Bearer {admin}"}
+    with httpx.Client(base_url=LOCAL + "/rest/v1/", headers=headers) as db:
+        db.post("courses", json=[
+            dict(id=course, course_code="DB", title="מסדי נתונים", lecturer_id=owner),
+            dict(id=other, course_code="OS", title="מערכות הפעלה", lecturer_id=owner),
+        ]).raise_for_status()
+        db.post("users", json={"id": owner, "fullName": "Demo Lecturer",
+                               "email": "teacher@example.com", "role": "lecturer"}).raise_for_status()
+        db.post("course_enrollments", json=dict(course_id=course, user_id=student,
+                                               role="student")).raise_for_status()
+        path = f"/api/courses/{course}/topics"
+        auth = {"Authorization": f"Bearer {instructor}"}
+        viewer = {"Authorization": f"Bearer {learner}"}
+        assert httpx.get(API + path).status_code == 401
+        assert httpx.get(API + path, headers=auth).json() == []
+        assert httpx.post(API + path, headers=auth, json={"name": "  "}).status_code == 422
+        assert httpx.post(API + path, headers=viewer, json={"name": "X"}).status_code == 403
+        assert httpx.get(API + path, headers={"Authorization": f"Bearer {outsider}"}).status_code == 403
+        assert httpx.get(API + f"/api/courses/{other}/topics", headers=viewer).status_code == 403
+
+        os.environ.update(TEST_COURSE_ID=course, TEST_OWNER_TOKEN=instructor,
+                          TEST_STUDENT_TOKEN=learner)
+        subprocess.run([sys.executable, str(Path(__file__).with_name("e2e_topics.py"))], check=True)
+        topics = db.get("course_topics", params={"select": "course_id,name"}).json()
+        assert len(topics) == 1 and topics[0]["course_id"] == course
+        assert topics[0]["name"].startswith("Week ")
+        direct = {"apikey": os.environ["ANON_KEY"], **viewer}
+        assert db.post("course_topics", headers=direct, json={"course_id": course, "name": "X"}).status_code == 403
+        direct["Authorization"] = f"Bearer {outsider}"
+        assert db.get("course_topics", headers=direct).json() == []
+        assert httpx.get(API + f"/api/courses/{other}/topics", headers=auth).json() == []
+        print("PASS: lecturer UI, student live refresh, isolation, persistence, RLS and API")
+
+        docs = browser.new_page()
+        docs.goto(API + "/docs")
+        endpoint = docs.locator(".opblock-get").filter(has_text="/api/courses/{course_id}/topics")
+        endpoint.locator(".opblock-summary").click(timeout=15000)
+        endpoint.get_by_role("button", name="Try it out").click()
+        endpoint.locator("input").first.fill(course)
+        endpoint.get_by_role("button", name="Execute").click()
+        expect(endpoint.locator(".live-responses-table .response-col_status")).to_contain_text("401")
+        print("PASS: Swagger anonymous request rejected")
+
+
+if __name__ == "__main__":
+    with sync_playwright() as driver:
+        chromium = driver.chromium.launch()
+        try:
+            run(chromium)
+        finally:
+            chromium.close()
