@@ -57,7 +57,7 @@ export default function CourseForm({
     if (syllabusUrl) {
       try {
         const url = new URL(syllabusUrl);
-        if (isEditing && !["http:", "https:"].includes(url.protocol)) {
+        if (!["http:", "https:"].includes(url.protocol)) {
           nextErrors.syllabus_url = "הזינו קישור שמתחיל ב־http או ב־https";
         }
       } catch {
