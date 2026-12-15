@@ -45,16 +45,16 @@ export async function createCourse(courseData) {
   }
 
   if (!response.ok) {
-    const errBody = data || {};
-    const msg = errBody.detail || "Failed to create course";
-    throw new Error(msg);
+    if (response.status === 409) throw new Error("קוד הקורס כבר קיים בסמסטר שנבחר.");
+    if (response.status === 422) throw new Error("בדקו את פרטי הקורס ואת אורך השדות.");
+    throw new Error("יצירת הקורס נכשלה. נסו שוב.");
+  }
+  if (!data?.id) {
+    throw new Error("לא התקבל אישור ליצירת הקורס.");
   }
 
   // Save created course locally for potential future usage.
   inMemoryCourses.push(data);
-
-  // Log the created course to the console.
-  console.log("[coursesService] קורס נוצר:", data);
 
   return data;
 }
