@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth.schemas import (
     RegisteredUser,
@@ -13,6 +13,7 @@ from app.auth.service import (
     assign_user_role,
     register_user,
 )
+from app.modules.auth.security import get_current_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -42,9 +43,22 @@ def register(registration: RegistrationRequest) -> RegisteredUser:
     response_model=RoleAssignmentResponse,
     status_code=status.HTTP_200_OK,
 )
-def update_user_role(payload: RoleAssignmentRequest) -> RoleAssignmentResponse:
+def update_user_role(
+    payload: RoleAssignmentRequest,
+    current_user: dict[str, object] = Depends(get_current_user),
+) -> RoleAssignmentResponse:
+    if current_user.get("role") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can assign user roles.",
+        )
+
     try:
-        return assign_user_role(payload.userId, payload.role)
+        return assign_user_role(
+            payload.userId,
+            payload.role,
+            str(current_user["id"]),
+        )
     except UserNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

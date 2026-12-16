@@ -2,6 +2,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
+import httpx
 from dotenv import load_dotenv
 from postgrest.exceptions import APIError
 from pwdlib import PasswordHash
@@ -74,3 +75,46 @@ async def authenticate_credentials_in_db(email: str, password: str) -> dict[str,
         "email": user_email,
         "twoFactorEnabled": bool(user_row.get("twoFactorEnabled", False)),
     }
+
+
+def get_user_by_id(user_id: str) -> dict[str, object] | None:
+    try:
+        response = (
+            _get_supabase_client()
+            .table("users")
+            .select("id, role")
+            .eq("id", user_id)
+            .limit(1)
+            .execute()
+        )
+    except (APIError, httpx.HTTPError) as exc:
+        raise AuthProviderUnavailableError("Could not load the current user.") from exc
+
+    rows = response.data or []
+    return rows[0] if rows else None
+
+
+def assign_user_role_with_audit(
+    admin_id: str,
+    target_user_id: str,
+    new_role: str,
+) -> dict[str, object] | None:
+    try:
+        response = _get_supabase_client().rpc(
+            "assign_user_role_with_audit",
+            {
+                "p_admin_id": admin_id,
+                "p_target_user_id": target_user_id,
+                "p_new_role": new_role,
+            },
+        ).execute()
+    except (APIError, httpx.HTTPError) as exc:
+        raise AuthProviderUnavailableError(
+            "Could not update the user's role and audit log."
+        ) from exc
+
+    if response.data is None:
+        return None
+    if isinstance(response.data, dict):
+        return response.data
+    raise AuthProviderUnavailableError("Role update returned an invalid response.")

@@ -11,6 +11,10 @@ from pwdlib import PasswordHash
 from supabase import Client, create_client
 
 from app.auth.schemas import RegistrationRequest
+from app.modules.auth.repository import (
+    AuthProviderUnavailableError,
+    assign_user_role_with_audit,
+)
 
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
@@ -64,33 +68,16 @@ def register_user(registration: RegistrationRequest) -> dict:
     return {key: value for key, value in user.items() if key != "passwordHash"}
 
 
-def assign_user_role(user_id: UUID, new_role: str) -> dict:
-    client = _get_supabase_client()
-    user_id_str = str(user_id)
-
+def assign_user_role(user_id: UUID, new_role: str, admin_id: str) -> dict:
     try:
-        existing = (
-            client.table("users")
-            .select("id")
-            .eq("id", user_id_str)
-            .execute()
+        updated_user = assign_user_role_with_audit(
+            admin_id=admin_id,
+            target_user_id=str(user_id),
+            new_role=new_role,
         )
-        if not existing.data:
-            raise UserNotFoundError(f"User {user_id_str} not found.")
-
-        result = (
-            client.table("users")
-            .update({"role": new_role})
-            .eq("id", user_id_str)
-            .execute()
-        )
-    except UserNotFoundError:
-        raise
-    except APIError as error:
+    except AuthProviderUnavailableError as error:
         raise UserStoreError("Supabase could not update the user's role.") from error
 
-    if not result.data:
-        raise UserNotFoundError(f"User {user_id_str} not found.")
-
-    updated_user = result.data[0]
-    return {key: value for key, value in updated_user.items() if key != "passwordHash"}
+    if updated_user is None:
+        raise UserNotFoundError(f"User {user_id} not found.")
+    return updated_user

@@ -19,6 +19,7 @@ class LoginResponse(BaseModel):
     user: UserSummary
     requiresTwoFactor: bool = False
     message: str | None = None
+    accessToken: str | None = None
 
 
 class Verify2FARequest(BaseModel):

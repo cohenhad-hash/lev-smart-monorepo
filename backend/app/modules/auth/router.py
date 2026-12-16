@@ -9,6 +9,7 @@ from app.modules.auth.schemas import (
     LoginResponse,
     Verify2FARequest,
 )
+from app.modules.auth.security import create_access_token
 from app.modules.auth.service import authenticate_user, verify_two_factor_code
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -27,6 +28,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 async def login(request: LoginRequest) -> LoginResponse:
     try:
         user, requires_2fa = await authenticate_user(request.email, request.password)
+        access_token = None if requires_2fa else create_access_token(user.id)
     except InvalidCredentialsError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -45,7 +47,11 @@ async def login(request: LoginRequest) -> LoginResponse:
             message="2FA verification code generated and logged",
         )
 
-    return LoginResponse(user=user, requiresTwoFactor=False)
+    return LoginResponse(
+        user=user,
+        requiresTwoFactor=False,
+        accessToken=access_token,
+    )
 
 
 @router.post(
@@ -63,9 +69,17 @@ async def verify_2fa(request: Verify2FARequest) -> LoginResponse:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(exc),
         ) from None
+    try:
+        access_token = create_access_token(user.id)
+    except AuthProviderUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is unavailable",
+        ) from None
 
     return LoginResponse(
         user=user,
         requiresTwoFactor=False,
         message="2FA verified successfully",
+        accessToken=access_token,
     )
