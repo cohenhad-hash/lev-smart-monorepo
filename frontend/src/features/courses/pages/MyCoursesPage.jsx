@@ -1,10 +1,6 @@
+import CourseTopics from "../components/CourseTopics.jsx";
 import { useEffect, useState } from "react";
 import { fetchMyCourses } from "../services/myCoursesService.js";
-
-const demoCourses = [
-  { id: "demo-1", course_code: "CS101", title: "מבוא להנדסת תוכנה" },
-  { id: "demo-2", course_code: "CS102", title: "מבני נתונים" },
-];
 
 export default function MyCoursesPage({ accessToken }) {
   const [result, setResult] = useState(null);
@@ -30,13 +26,13 @@ export default function MyCoursesPage({ accessToken }) {
   }, [accessToken]);
 
   const currentResult = result?.accessToken === accessToken ? result : null;
-  const courses = accessToken ? currentResult?.courses : demoCourses;
+  const courses = currentResult?.courses;
 
   return (
     <section className="page">
       <h1>הקורסים שלי</h1>
 
-      {!accessToken && <p>תצוגת דוגמה</p>}
+      {!accessToken && <p>יש להתחבר כדי לצפות בקורסים שלך.</p>}
       {accessToken && !currentResult && <p role="status">טוען קורסים…</p>}
       {currentResult?.error && <p role="alert">{currentResult.error}</p>}
       {courses?.length === 0 && <p>עדיין לא שויכת לאף קורס.</p>}
@@ -45,7 +41,12 @@ export default function MyCoursesPage({ accessToken }) {
         <ul>
           {courses.map((course) => (
             <li key={course.id}>
-              {course.title} (<bdi>{course.course_code}</bdi>)
+              <strong>{course.title} (<bdi>{course.course_code}</bdi>)</strong>
+              <div>
+                מרצה: {course.lecturer_name || (!course.lecturer_email && "פרטי המרצה אינם זמינים")}
+                {course.lecturer_email && <bdi> {course.lecturer_email}</bdi>}
+              </div>
+              <CourseTopics courseId={course.id} accessToken={accessToken} />
             </li>
           ))}
         </ul>
