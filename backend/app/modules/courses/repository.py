@@ -1,3 +1,4 @@
+import logging
 import os
 from functools import lru_cache
 from typing import Any
@@ -10,7 +11,8 @@ from supabase import Client, SupabaseException, create_client
 
 from .schemas import Course
 
-COURSE_EDIT_FIELDS = "id, course_id, course_code, title, description, semester, syllabus_url"
+logger = logging.getLogger(__name__)
+COURSE_EDIT_FIELDS = "course_id, course_code, title, description, semester, syllabus_url"
 
 
 class CourseStoreNotConfigured(RuntimeError):
@@ -80,7 +82,6 @@ def load_courses() -> list[Course]:
 
 def persist_course_draft(course: Course) -> Course:
     course_data = course.model_dump(mode="json")
-    course_data["id"] = course_data["course_id"]
     try:
         response = (
             _get_supabase_client()
@@ -90,6 +91,7 @@ def persist_course_draft(course: Course) -> Course:
             .execute()
         )
     except (APIError, httpx.HTTPError, SupabaseException) as error:
+        logger.exception("Supabase insert failed while saving course draft: %s", error)
         raise CourseStoreError("Supabase could not save the course draft") from error
 
     rows = response.data
@@ -146,7 +148,7 @@ def get_course_lecturer_id(client: Client, course_id: UUID) -> UUID | None:
 def list_student_courses(client: Client, student_id: UUID) -> list[dict]:
     result = (
         client.table("course_enrollments")
-        .select("courses!inner(id, course_id, course_code, title)")
+        .select("courses!inner(course_id, course_code, title)")
         .eq("user_id", str(student_id))
         .eq("role", "student")
         .execute()

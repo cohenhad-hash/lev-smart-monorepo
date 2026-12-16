@@ -1,6 +1,6 @@
 ﻿-- טבלת קורסים
 CREATE TABLE courses (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    course_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     course_code VARCHAR(20) NOT NULL,
     title VARCHAR(255) NOT NULL,
     description TEXT,
@@ -13,7 +13,7 @@ CREATE TABLE courses (
 -- טבלת שיוך סטודנטים ומתרגלים לקורס
 CREATE TABLE course_enrollments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    course_id UUID REFERENCES courses(id) ON DELETE CASCADE,
+    course_id UUID REFERENCES courses(course_id) ON DELETE CASCADE,
     user_id UUID NOT NULL,
     role VARCHAR(20) CHECK (role IN ('student', 'ta')),
     enrolled_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -23,7 +23,7 @@ CREATE TABLE course_enrollments (
 -- טבלת חומרי לימוד (מצגות, סילבוסים, קבצים)
 CREATE TABLE course_materials (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    course_id UUID REFERENCES courses(id) ON DELETE CASCADE,
+    course_id UUID REFERENCES courses(course_id) ON DELETE CASCADE,
     title VARCHAR(255) NOT NULL,
     material_type VARCHAR(50),
     file_url TEXT NOT NULL,
