@@ -27,3 +27,6 @@ app.include_router(explanation_router)
 
 from app.modules.analytics_notifications.router import router as analytics_notifications_router
 app.include_router(analytics_notifications_router)
+
+from app.modules.ai_assistant.pre_evaluation_router import router as pre_evaluation_router
+app.include_router(pre_evaluation_router)
