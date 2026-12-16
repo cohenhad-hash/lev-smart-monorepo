@@ -33,6 +33,11 @@ class EvaluationResponse(BaseModel):
     criteria_results: list[CriterionResult]
 
 
+class AiFileValidation(BaseModel):
+    status: Literal["valid", "unreadable_or_empty", "unavailable"]
+    message: str
+
+
 class FileMetadataResponse(BaseModel):
     file_id: str
     file_name: str
@@ -42,3 +47,4 @@ class FileMetadataResponse(BaseModel):
     assignment_id: str
     uploaded_at: datetime
     access_scope: Literal["owner_and_lecturer_only"] = "owner_and_lecturer_only"
+    ai_validation: AiFileValidation | None = None

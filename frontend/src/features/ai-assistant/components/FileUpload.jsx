@@ -51,6 +51,7 @@ export default function FileUpload({
 
   const isDisabled = disabled || isSyncing || isUploading;
   const visibleError = error || uploadError;
+  const aiValidation = uploadStatus?.ai_validation || null;
 
   async function selectFile(nextFile) {
     if (!nextFile) return;
@@ -99,8 +100,6 @@ export default function FileUpload({
       setIsSyncing(false);
     }
   }
-    
-  
 
   function handleDrop(event) {
     event.preventDefault();
@@ -125,17 +124,17 @@ export default function FileUpload({
           id="assignment-file"
           className="sr-only"
           type="file"
-accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-       disabled={isDisabled}
-       onChange={(event) => {
-         selectFile(event.target.files?.[0]);
-         event.target.value = "";
-       }}
-     />
+          accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+          disabled={isDisabled}
+          onChange={(event) => {
+            selectFile(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
 
         {file ? (
           <>
-<span className="upload-icon upload-icon-success" aria-hidden="true">✓</span>
+            <span className="upload-icon upload-icon-success" aria-hidden="true">✓</span>
             <div className="upload-confirmed-badge" role="status" aria-live="polite">
               <span>{statusNotice?.type === "success" ? statusNotice.title : "הקובץ הועלה בהצלחה"}</span>
             </div>
@@ -153,10 +152,21 @@ accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
             )}
 
             {!isUploading && uploadStatus && (
-              <p className="upload-hint" role="status">
-                הקובץ הועלה בהצלחה (מזהה: {uploadStatus.file_id || uploadStatus.id || "נשמר"})
-              </p>
+              <>
+                <p className="upload-hint" role="status">
+                  הקובץ הועלה בהצלחה (מזהה: {uploadStatus.file_id || uploadStatus.id || "נשמר"})
+                </p>
+                {aiValidation?.message && (
+                  <p
+                    className={`upload-hint ${aiValidation.status === "valid" ? "upload-ai-valid" : "upload-ai-warning"}`}
+                    role="status"
+                  >
+                    {aiValidation.message}
+                  </p>
+                )}
+              </>
             )}
+
             <div className="upload-actions">
               <button
                 type="button"
@@ -181,7 +191,7 @@ accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
             <span className="upload-icon">↑</span>
             <strong>גררו ושחררו לכאן את קובץ המטלה</strong>
             <span className="upload-hint">או בחרו קובץ מהמחשב</span>
-<button
+            <button
               type="button"
               className="browse-button"
               onClick={() => inputRef.current?.click()}
@@ -194,7 +204,7 @@ accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
         )}
       </div>
 
-{statusNotice && !visibleError && (
+      {statusNotice && !visibleError && (
         <div
           className={`upload-status-banner upload-status-${statusNotice.type}`}
           role="status"
