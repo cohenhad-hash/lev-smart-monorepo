@@ -1,14 +1,25 @@
 import { useRef, useState } from "react";
 
-const ACCEPTED_TYPES = [".pdf", ".docx", ".pptx"];
+const ACCEPTED_EXTENSIONS = [".pdf", ".png", ".jpg", ".jpeg"];
+const ACCEPTED_MIME_TYPES = ["application/pdf", "image/png", "image/jpeg"];
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function validateFile(file) {
   if (!file) return "";
   const extension = `.${file.name.split(".").pop()}`.toLowerCase();
-  if (!ACCEPTED_TYPES.includes(extension)) return "סוג הקובץ לא נתמך. אפשר להעלות PDF, DOCX או PPTX.";
-  if (file.size === 0) return "הקובץ ריק. בחרו קובץ אחר.";
-  if (file.size > MAX_FILE_SIZE) return "גודל הקובץ חורג מהמגבלה של 10MB.";
+  const mimeType = (file.type || "").toLowerCase();
+  const isValidExtension = ACCEPTED_EXTENSIONS.includes(extension);
+  const isValidMime = !mimeType || ACCEPTED_MIME_TYPES.includes(mimeType);
+
+  if (!isValidExtension || !isValidMime) {
+    return "סוג קובץ לא נתמך. ניתן להעלות קבצי PDF, PNG או JPG בלבד.";
+  }
+  if (file.size === 0) {
+    return "הקובץ ריק. יש לבחור קובץ תקין.";
+  }
+  if (file.size > MAX_FILE_SIZE) {
+    return "גודל הקובץ חורג מהמגבלה המותרת של 10MB.";
+  }
   return "";
 }
 
@@ -28,6 +39,9 @@ export default function FileUpload({
   onReplaceFile,
   onDeleteFile,
   disabled = false,
+  isUploading = false,
+  uploadStatus = null,
+  uploadError = "",
 }) {
   const inputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -35,7 +49,9 @@ export default function FileUpload({
   const [error, setError] = useState("");
   const [statusNotice, setStatusNotice] = useState(null);
 
-  const isDisabled = disabled || isSyncing;
+  const isDisabled = disabled || isSyncing || isUploading;
+  const visibleError = error || uploadError;
+  const aiValidation = uploadStatus?.ai_validation || null;
 
   async function selectFile(nextFile) {
     if (!nextFile) return;
@@ -92,8 +108,11 @@ export default function FileUpload({
   }
 
   return (
-    <div className="evaluation-field">
-      <label className="field-label" htmlFor="assignment-file">קובץ העבודה</label>
+    <div className="evaluation-field" dir="rtl">
+      <label className="field-label" htmlFor="assignment-file">
+        קובץ המטלה
+      </label>
+
       <div
         className={`upload-dropzone ${isDragging ? "upload-dragging" : ""} ${file ? "upload-has-file" : ""}`}
         onDragOver={(event) => { event.preventDefault(); if (!isDisabled) setIsDragging(true); }}
@@ -105,10 +124,14 @@ export default function FileUpload({
           id="assignment-file"
           className="sr-only"
           type="file"
-          accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
           disabled={isDisabled}
-          onChange={(event) => { selectFile(event.target.files?.[0]); event.target.value = ""; }}
+          onChange={(event) => {
+            selectFile(event.target.files?.[0]);
+            event.target.value = "";
+          }}
         />
+
         {file ? (
           <>
             <span className="upload-icon upload-icon-success" aria-hidden="true">✓</span>
@@ -121,6 +144,29 @@ export default function FileUpload({
               <span className="upload-meta-pill" dir="ltr">{formatSize(file.size)}</span>
               <span className="upload-hint">מוכן להגשה סופית</span>
             </div>
+
+            {isUploading && (
+              <p className="upload-hint" role="status">
+                מעלה קובץ לשרת...
+              </p>
+            )}
+
+            {!isUploading && uploadStatus && (
+              <>
+                <p className="upload-hint" role="status">
+                  הקובץ הועלה בהצלחה (מזהה: {uploadStatus.file_id || uploadStatus.id || "נשמר"})
+                </p>
+                {aiValidation?.message && (
+                  <p
+                    className={`upload-hint ${aiValidation.status === "valid" ? "upload-ai-valid" : "upload-ai-warning"}`}
+                    role="status"
+                  >
+                    {aiValidation.message}
+                  </p>
+                )}
+              </>
+            )}
+
             <div className="upload-actions">
               <button
                 type="button"
@@ -143,15 +189,22 @@ export default function FileUpload({
         ) : (
           <>
             <span className="upload-icon">↑</span>
-            <strong>גררו לכאן את קובץ העבודה</strong>
+            <strong>גררו ושחררו לכאן את קובץ המטלה</strong>
             <span className="upload-hint">או בחרו קובץ מהמחשב</span>
-            <button type="button" className="browse-button" onClick={() => inputRef.current?.click()} disabled={isDisabled}>בחירת קובץ</button>
-            <span className="upload-formats">PDF · DOCX · PPTX · עד 10MB</span>
+            <button
+              type="button"
+              className="browse-button"
+              onClick={() => inputRef.current?.click()}
+              disabled={isDisabled}
+            >
+              בחירת קובץ
+            </button>
+            <span className="upload-formats">PDF · PNG · JPG · עד 10MB</span>
           </>
         )}
       </div>
 
-      {statusNotice && !error && (
+      {statusNotice && !visibleError && (
         <div
           className={`upload-status-banner upload-status-${statusNotice.type}`}
           role="status"
@@ -171,7 +224,11 @@ export default function FileUpload({
         </div>
       )}
 
-      {error && <p className="field-error" role="alert">{error}</p>}
+      {visibleError && (
+        <p className="field-error" role="alert">
+          {visibleError}
+        </p>
+      )}
     </div>
   );
 }
