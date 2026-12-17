@@ -65,7 +65,7 @@ export default function StudentMaterials({ courseId, accessToken }) {
     }
   }
 
-  return <section className="course-topics" dir="rtl" aria-label="חומרי לימוד">
+  return <section data-course-id={courseId} className="course-topics" dir="rtl" aria-label="חומרי לימוד">
     <h2>חומרי לימוד</h2>
     <button onClick={() => refresh(n => n + 1)}>רענון</button>
     {error && <p role="alert">{error}</p>}
