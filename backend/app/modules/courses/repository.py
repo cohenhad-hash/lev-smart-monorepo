@@ -1,6 +1,11 @@
+from __future__ import annotations
+
 from uuid import UUID
 
-from supabase import Client
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from supabase import Client
 
 
 COURSE_EDIT_FIELDS = "id, course_code, title, description, semester, syllabus_url"
@@ -138,3 +143,16 @@ def list_topics(client: Client, course_id: UUID) -> list[dict]:
         .eq("course_id", str(course_id)).order("created_at").order("id")
         .execute().data
     )
+
+
+def read_materials(
+    client: Client, course_id: UUID, material_id: UUID | None = None, *, file_only=False
+) -> list[dict]:
+    query = (
+        client.table("course_materials")
+        .select("file_url" if file_only else "id, title, material_type, uploaded_at")
+        .eq("course_id", str(course_id))
+    )
+    if material_id is not None:
+        return query.eq("id", str(material_id)).limit(1).execute().data
+    return query.order("uploaded_at", desc=True).order("id").execute().data

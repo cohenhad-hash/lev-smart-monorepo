@@ -89,3 +89,10 @@ class CourseTopic(BaseModel):
     id: UUID
     course_id: UUID
     name: str
+
+
+class MaterialSummary(BaseModel):
+    id: UUID
+    title: str
+    material_type: str | None
+    uploaded_at: datetime | None
