@@ -38,6 +38,10 @@ jobs:
           grant select on public.users, public.courses, public.course_enrollments to authenticated;
           grant all on public.users, public.courses, public.course_enrollments, public.course_topics to service_role;
           -- Disposable test stack only. No link to the shared database.
+          alter table public.course_enrollments enable row level security;
+          revoke insert, update, delete on public.course_enrollments from anon, authenticated;
+          create policy test_own_enrollment on public.course_enrollments for select to authenticated
+            using (user_id=auth.uid());
           alter table public.course_materials enable row level security;
           grant select on public.course_materials to authenticated;
           grant all on public.course_materials to service_role;
@@ -46,7 +50,9 @@ jobs:
               where e.course_id=course_materials.course_id and e.user_id=auth.uid() and e.role='student'));
           create policy test_student_files on storage.objects for select to authenticated
             using (bucket_id='us86-test' and exists (select from public.course_enrollments e
-              where e.course_id::text=split_part(objects.name,'/',1) and e.user_id=auth.uid() and e.role='student'));
+              join public.course_materials m on m.course_id=e.course_id
+              where e.course_id::text=split_part(objects.name,'/',1) and m.file_url=objects.name
+              and e.user_id=auth.uid() and e.role='student'));
           notify pgrst, 'reload schema';
           SQL
       - name: Browser, Swagger, database and permission checks
@@ -68,4 +74,4 @@ jobs:
           python backend/tests/check_materials_stack.py
       - name: Full backend suite
         if: always()
-        run: docker compose run --rm --no-deps backend python -m pytest -q
+        run: docker compose run --rm --no-deps backend python -m pytest -q -rs
