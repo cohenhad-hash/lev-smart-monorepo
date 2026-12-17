@@ -29,7 +29,13 @@ def run():
                                                    lecturer_id=owner)).raise_for_status()
         db.post("/rest/v1/course_enrollments", json=dict(course_id=course, user_id=student,
                                                          role="student")).raise_for_status()
-        for url in [path, file]:
+        forged = {"course_id": other, "user_id": student, "role": "student"}
+        denied = httpx.post(LOCAL + "/rest/v1/course_enrollments", headers=anon | viewer, json=forged)
+        assert denied.status_code == 403, denied.status_code
+        assert httpx.get(LOCAL + "/rest/v1/course_enrollments?select=id",
+                         headers=anon | outsider).json() == []
+        for url in [path, path + "/" + item, file, file + "?download=true"]:
+            assert httpx.get(url, headers={"Authorization": "Bearer invalid"}).status_code == 401
             assert httpx.get(url).status_code == 401
             assert httpx.get(url, headers=outsider).status_code == 403
         assert httpx.get(path, headers=viewer).json() == []
@@ -54,6 +60,12 @@ def run():
         obj = LOCAL + f"/storage/v1/object/authenticated/{bucket}/{key}"
         assert httpx.get(obj, headers=anon | outsider).status_code in (400, 401, 403, 404)
         assert httpx.get(obj.replace("/authenticated/", "/public/")).status_code in (400, 401, 403, 404)
+        assert httpx.get(obj, headers=anon).status_code in (400, 401, 403, 404)
+        orphan = f"{course}/unlisted.txt"
+        db.post(f"/storage/v1/object/{bucket}/{orphan}", content=data,
+                headers={"Content-Type": "text/plain"}).raise_for_status()
+        assert httpx.get(obj.replace(key, orphan), headers=anon | viewer).status_code in (400, 403, 404)
+        print("PASS invalid credentials, no self-enrollment, anonymous and unlisted object isolation", flush=True)
         for download, mode in [(True, "attachment"), (False, "inline")]:
             resp = httpx.get(file, params={"download": download}, headers=viewer).raise_for_status()
             assert resp.content == data and resp.headers["content-disposition"].startswith(mode)
@@ -71,11 +83,39 @@ def run():
             with page.expect_download() as pending:
                 section.get_by_role("button", name="הורדה", exact=True).click()
             assert pending.value.path().read_bytes() == data
+            fixture = browser.new_page()
+            fixture.set_content("<p>Course notes</p>")
+            for suffix, mime, content in [
+                ("pdf", "application/pdf", fixture.pdf()),
+                ("png", "image/png", fixture.screenshot()),
+                ("jpg", "image/jpeg", fixture.screenshot(type="jpeg")),
+                ("html", "text/html", b"<p>Only download</p>"),
+            ]:
+                mid = str(uuid4())
+                name = "notes." + suffix
+                object_path = f"{course}/{name}"
+                db.post(f"/storage/v1/object/{bucket}/{object_path}", content=content,
+                        headers={"Content-Type": mime}).raise_for_status()
+                db.post("/rest/v1/course_materials", json=dict(id=mid, course_id=course, title=name,
+                        uploaded_by=owner, file_url=object_path)).raise_for_status()
+                endpoint = f"{path}/{mid}/file"
+                response = httpx.get(endpoint, headers=viewer)
+                if suffix == "html":
+                    assert response.status_code == 415
+                else:
+                    assert response.headers["content-type"].startswith(mime)
+                    assert response.content == content
+                attachment = httpx.get(endpoint + "?download=true", headers=viewer)
+                assert attachment.content == content and attachment.headers["content-disposition"].startswith("attachment")
+                assert attachment.headers["cache-control"] == "private, no-store"
+            print("PASS PDF, PNG, JPEG preview bytes, HTML download only and no-store", flush=True)
             browser.close()
         print("PASS browser preview and download", flush=True)
         db.patch("/rest/v1/course_enrollments", params={"course_id": "eq." + course,
                  "user_id": "eq." + student}, json={"role": "ta"}).raise_for_status()
-        assert httpx.get(file, headers=viewer).status_code == 403
+        for url in [path, path + "/" + item, file, file + "?download=true"]:
+            assert httpx.get(url, headers=viewer).status_code == 403
+        assert httpx.get(direct, headers=anon | viewer).json() == []
         assert httpx.get(obj, headers=anon | viewer).status_code in (400, 401, 403, 404)
         print("PASS revoked student access", flush=True)
 
