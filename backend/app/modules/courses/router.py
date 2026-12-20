@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status, UploadFile, File, Form
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from httpx import RequestError
 from postgrest.exceptions import APIError
@@ -18,6 +18,7 @@ from .schemas import (
     StudentCourse,
     EnrollStudentRequest,
     UpdateCourseRequest,
+    CourseMaterial,
 )
 from .service import (
     CourseNotEditableError,
@@ -36,6 +37,9 @@ from .service import (
     get_my_courses,
     list_courses,
     update_editable_course,
+    update_material,
+    delete_material,
+    MaterialUnavailableError,
 )
 
 router = APIRouter(prefix="/api/courses", tags=["Courses"])
@@ -74,7 +78,7 @@ def handle_course_errors(failure_detail: str):
         raise HTTPException(
             status_code=503, detail="שירות הקורסים אינו מוגדר."
         ) from exc
-    except (CourseNotEditableError, CourseUnavailableError, StudentNotFoundError) as exc:
+    except (CourseNotEditableError, CourseUnavailableError, StudentNotFoundError, MaterialUnavailableError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except EnrollmentPermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -156,3 +160,34 @@ def create_topic_route(
 def topics_route(course_id: UUID, token: str = Depends(require_access_token)):
     with handle_course_errors("טעינת הנושאים נכשלה."):
         return get_topics(token, course_id)
+
+
+@router.put("/{course_id}/materials/{material_id}", response_model=CourseMaterial)
+def update_material_route(
+    course_id: UUID,
+    material_id: UUID,
+    title: str | None = Form(default=None),
+    description: str | None = Form(default=None),
+    topic_id: UUID | None = Form(default=None),
+    file: UploadFile | None = File(default=None),
+    access_token: str = Depends(require_access_token),
+):
+    with handle_course_errors("עדכון החומר נכשל."):
+        new_file = None
+        if file is not None:
+            content = file.file.read()
+            new_file = (content, getattr(file, "content_type", None), file.filename or "file")
+        partial = {"title": title, "description": description, "topic_id": str(topic_id) if topic_id else None}
+        updated = update_material(access_token, course_id, material_id, partial, new_file)
+        return updated
+
+
+@router.delete("/{course_id}/materials/{material_id}", status_code=204)
+def delete_material_route(
+    course_id: UUID,
+    material_id: UUID,
+    access_token: str = Depends(require_access_token),
+) -> Response:
+    with handle_course_errors("מחיקת החומר נכשלה."):
+        delete_material(access_token, course_id, material_id)
+        return Response(status_code=204)

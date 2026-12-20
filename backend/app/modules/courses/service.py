@@ -18,6 +18,9 @@ from .repository import (
     insert_student_enrollment,
     list_student_courses,
     update_course_details,
+    get_material_for_edit,
+    update_material_record,
+    delete_material_record,
 )
 from .schemas import CourseCreateRequest, CourseResponse, TopicCreate, UpdateCourseRequest
 
@@ -43,6 +46,10 @@ class EnrollmentAuthenticationError(Exception):
 
 
 class CourseNotEditableError(Exception):
+    pass
+
+
+class MaterialUnavailableError(Exception):
     pass
 
 
@@ -226,3 +233,103 @@ def create_topic(token: str, course_id: UUID, request: TopicCreate) -> dict:
 def get_topics(token: str, course_id: UUID) -> list[dict]:
     client = topic_client(token, course_id, writing=False)
     return list_topics(client, course_id)
+
+
+# ===== Materials update/delete =====
+def _ensure_course_owner(client: Client, course_id: UUID, requester_id: UUID) -> None:
+    owner = get_course_lecturer_id(client, course_id)
+    if owner is None:
+        raise CourseUnavailableError("הקורס אינו זמין.")
+    if owner != requester_id:
+        raise EnrollmentPermissionError("אין לך הרשאה לפעולה זו בקורס.")
+
+
+def _storage_bucket_name() -> str:
+    return os.getenv("SUPABASE_MATERIALS_BUCKET") or "course_materials"
+
+
+def _storage_upload(client: Client, bucket: str, path: str, data: bytes, content_type: str | None) -> None:
+    client.storage.from_(bucket).upload(path, data, {"content-type": content_type or "application/octet-stream", "upsert": True})
+
+
+def _storage_remove(client: Client, bucket: str, path: str) -> None:
+    # remove expects a list
+    client.storage.from_(bucket).remove([path])
+
+
+def _storage_public_url(client: Client, bucket: str, path: str) -> str | None:
+    res = client.storage.from_(bucket).get_public_url(path)
+    if isinstance(res, dict):
+        return res.get("publicURL") or res.get("publicUrl") or res.get("public_url")
+    return str(res) if res else None
+
+
+def update_material(
+    access_token: str,
+    course_id: UUID,
+    material_id: UUID,
+    changes: dict,
+    new_file: tuple[bytes, str | None, str] | None,
+) -> dict:
+    client, requester_id = get_authenticated_client(access_token)
+    _ensure_course_owner(client, course_id, requester_id)
+
+    existing = get_material_for_edit(client, course_id, material_id)
+    if existing is None:
+        raise MaterialUnavailableError("החומר אינו קיים או לא זמין.")
+
+    to_update: dict = {}
+    # Only allow specific fields
+    for key in ("title", "description", "topic_id"):
+        if key in changes and changes[key] is not None:
+            to_update[key] = changes[key]
+
+    bucket = _storage_bucket_name()
+    if new_file is not None:
+        file_bytes, content_type, filename = new_file
+        # Build a deterministic path per material, keep last filename segment
+        safe_name = filename or "file"
+        path = f"{course_id}/{material_id}/{safe_name}"
+        _storage_upload(client, bucket, path, file_bytes, content_type)
+        public_url = _storage_public_url(client, bucket, path)
+        to_update["file_path"] = path
+        to_update["file_url"] = public_url
+
+        old_path = existing.get("file_path")
+        if old_path and old_path != path:
+            try:
+                _storage_remove(client, bucket, old_path)
+            except Exception:
+                # Best-effort cleanup; ignore storage removal errors
+                pass
+
+    updated = update_material_record(client, course_id, material_id, to_update)
+    if updated is None:
+        # If concurrently deleted or unauthorized change filtered
+        raise MaterialUnavailableError("החומר אינו קיים או לא זמין.")
+    return updated
+
+
+def delete_material(
+    access_token: str,
+    course_id: UUID,
+    material_id: UUID,
+) -> None:
+    client, requester_id = get_authenticated_client(access_token)
+    _ensure_course_owner(client, course_id, requester_id)
+
+    existing = get_material_for_edit(client, course_id, material_id)
+    if existing is None:
+        raise MaterialUnavailableError("החומר אינו קיים או לא זמין.")
+
+    # Delete DB row first; if it fails, we won't orphan by mistake later
+    delete_material_record(client, course_id, material_id)
+
+    # Best-effort remove file from storage
+    bucket = _storage_bucket_name()
+    old_path = existing.get("file_path")
+    if old_path:
+        try:
+            _storage_remove(client, bucket, old_path)
+        except Exception:
+            pass
