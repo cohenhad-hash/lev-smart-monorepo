@@ -13,7 +13,16 @@ export default function HomePage() {
           <span className="eyebrow"><span className="eyebrow-dot" /> סביבת הלמידה שלך</span>
           <h1>הלמידה שלך.<br /><span>בדרך חכמה יותר.</span></h1>
           <p>ברוכים הבאים ל־LEV Smart – המקום שבו כלים חכמים עוזרים לכם ללמוד, להתארגן ולהתקדם.</p>
-          <Link to="/ai/chat" className="primary-button"><span>כניסה לעוזר ה־AI</span><span>←</span></Link>
+          <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+            <Link to="/student-dashboard" className="primary-button">
+              <span>כניסה ללוח הבקרה לסטודנט</span>
+              <span>←</span>
+            </Link>
+            <Link to="/chat" className="primary-button">
+              <span>מתחילים לדבר עם עוזר ה־AI</span>
+              <span>←</span>
+            </Link>
+          </div>
         </div>
         <div className="hero-art" aria-hidden="true">
           <div className="orbit orbit-one" /><div className="orbit orbit-two" />
@@ -22,6 +31,11 @@ export default function HomePage() {
           <div className="floating-card floating-card-bottom">הצעד הבא שלך מתחיל כאן</div>
         </div>
       </section>
+
+      <nav aria-label="קורסים">
+        <Link to="/courses/mine" className="primary-button">הקורסים שלי</Link>
+        <Link to="/courses/student-picker" className="primary-button">הוספת סטודנטים</Link>
+      </nav>
 
       <section className="section-heading">
         <div><span className="eyebrow">הכלים שלך</span><h2>מה תרצו לעשות היום?</h2></div>
@@ -37,6 +51,7 @@ export default function HomePage() {
           <div className="ai-entry-actions">
             <Link to="/ai/chat" className="primary-button">פתיחת עוזר AI <span>←</span></Link>
             <Link to="/ai/evaluate" className="text-link">להערכת עבודה</Link>
+            <Link to="/ai/explain" className="text-link">להסבר משוב</Link>
           </div>
         </div>
         <div className="ai-entry-features">

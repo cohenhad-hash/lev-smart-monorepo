@@ -1,21 +1,33 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import FileUpload from "../components/FileUpload.jsx";
 import EvaluationResults from "../components/EvaluationResults.jsx";
 import { evaluateAssignment } from "../services/aiService.js";
+import "./EvaluationPage.css";
 
 const INITIAL_CRITERIA = [
   { id: 1, name: "נכונות התוכן", description: "המידע מדויק, נכון ועונה על דרישות המטלה.", max_score: 60 },
   { id: 2, name: "בהירות והצגה", description: "ההסבר ברור, מאורגן וקל להבנה.", max_score: 40 },
 ];
 
+function createSubmissionId() {
+  return globalThis.crypto?.randomUUID?.() || `submission-${Date.now()}`;
+}
+
 export default function EvaluationPage() {
   const [file, setFile] = useState(null);
   const [assignmentDescription, setAssignmentDescription] = useState("");
   const [criteria, setCriteria] = useState(INITIAL_CRITERIA);
   const [result, setResult] = useState(null);
+  const [previousResult, setPreviousResult] = useState(null);
+  const [submittedFileInfo, setSubmittedFileInfo] = useState(null);
+  const [revisionNumber, setRevisionNumber] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const submissionIdRef = useRef(createSubmissionId());
+  const uploadSectionRef = useRef(null);
+  const resultsSectionRef = useRef(null);
   const totalPoints = useMemo(() => criteria.reduce((sum, criterion) => sum + (Number(criterion.max_score) || 0), 0), [criteria]);
+  const isUpdating = isLoading && Boolean(result);
 
   function updateCriterion(id, field, value) {
     setCriteria((current) => current.map((criterion) => criterion.id === id ? { ...criterion, [field]: field === "max_score" ? value : value } : criterion));
@@ -45,16 +57,21 @@ export default function EvaluationPage() {
     }
 
     setIsLoading(true);
-    setResult(null);
     try {
       const payload = criteria.map(({ name, description, max_score }) => ({ name: name.trim(), description: description.trim(), max_score: Number(max_score) }));
       const evaluation = await evaluateAssignment({
         file,
         assignmentDescription: assignmentDescription.trim(),
         criteria: payload,
-        submissionId: globalThis.crypto?.randomUUID?.() || `submission-${Date.now()}`,
+        submissionId: submissionIdRef.current,
       });
+      setPreviousResult(result);
       setResult(evaluation);
+      setSubmittedFileInfo({ name: file.name, size: file.size });
+      setRevisionNumber((current) => current + 1);
+      requestAnimationFrame(() => {
+        resultsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     } catch (requestError) {
       setError(requestError.message || "לא הצלחנו להעריך את העבודה כרגע. נסו שוב.");
     } finally {
@@ -62,10 +79,10 @@ export default function EvaluationPage() {
     }
   }
 
-  function resetEvaluation() {
+  function handleUploadRevised() {
     setFile(null);
-    setResult(null);
     setError("");
+    uploadSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   return (
@@ -81,8 +98,8 @@ export default function EvaluationPage() {
 
       <div className="evaluation-layout">
         <form className="evaluation-form-panel" onSubmit={handleSubmit}>
-          <div className="form-section-heading"><span className="step-number">1</span><div><h2>העלאת העבודה</h2><p>בחרו את הקובץ שתרצו לבדוק.</p></div></div>
-          <FileUpload file={file} onFileChange={(nextFile) => { setFile(nextFile); setError(""); setResult(null); }} disabled={isLoading} />
+          <div ref={uploadSectionRef} className="form-section-heading"><span className="step-number">1</span><div><h2>העלאת העבודה</h2><p>{result ? "בחרו קובץ מתוקן כדי לעדכן את הציון והמשוב." : "בחרו את הקובץ שתרצו לבדוק."}</p></div></div>
+          <FileUpload file={file} onFileChange={(nextFile) => { setFile(nextFile); setError(""); }} disabled={isLoading} />
 
           <div className="form-divider" />
           <div className="form-section-heading"><span className="step-number">2</span><div><h2>פרטי המטלה</h2><p>תנו ל־AI את ההקשר הדרוש להערכה.</p></div></div>
@@ -109,7 +126,11 @@ export default function EvaluationPage() {
 
           {error && <div className="evaluation-error" role="alert"><strong>לא ניתן להשלים את הבדיקה</strong><span>{error}</span></div>}
           <button type="submit" className="evaluate-submit" disabled={isLoading}>
-            {isLoading ? <><span className="button-spinner" /> בודקים את העבודה...</> : <>התחלת הערכה <span>←</span></>}
+            {isLoading ? (
+              <><span className="button-spinner" /> {isUpdating ? "מעדכנים את הציון והמשוב..." : "בודקים את העבודה..."}</>
+            ) : (
+              <>{result ? "עדכון הערכה לקובץ המתוקן" : "התחלת הערכה"} <span>←</span></>
+            )}
           </button>
           <p className="evaluation-privacy-note">הקובץ נשלח לשרת לצורך ההערכה. היסטוריית גרסאות והגשות תתחבר בהמשך למערכת הקורסים.</p>
         </form>
@@ -125,7 +146,34 @@ export default function EvaluationPage() {
         </aside>
       </div>
 
-      {result && <EvaluationResults result={result} onUploadAgain={resetEvaluation} />}
+      {result && (
+        <div ref={resultsSectionRef} className="results-panel-wrap">
+          {submittedFileInfo && !isUpdating && (
+            <div className="submission-confirmation-banner" role="status" aria-live="polite">
+              <span className="submission-confirmation-icon" aria-hidden="true">✓</span>
+              <div>
+                <strong>ההגשה בוצעה בהצלחה</strong>
+                <span>
+                  הקובץ <bdi dir="ltr">{submittedFileInfo.name}</bdi> (
+                  <bdi dir="ltr">
+                    {submittedFileInfo.size < 1024 * 1024
+                      ? `${Math.max(1, Math.round(submittedFileInfo.size / 1024))} KB`
+                      : `${(submittedFileInfo.size / (1024 * 1024)).toFixed(1)} MB`}
+                  </bdi>
+                  ) התקבל ונבדק על ידי ה־AI.
+                </span>
+              </div>
+            </div>
+          )}
+          <EvaluationResults
+            result={result}
+            previousResult={previousResult}
+            revisionNumber={revisionNumber}
+            isUpdating={isUpdating}
+            onUploadAgain={handleUploadRevised}
+          />
+        </div>
+      )}
     </div>
   );
 }

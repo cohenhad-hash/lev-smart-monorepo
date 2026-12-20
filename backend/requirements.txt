@@ -9,3 +9,4 @@ python-docx
 python-pptx
 python-multipart
 PyJWT
+pytest
