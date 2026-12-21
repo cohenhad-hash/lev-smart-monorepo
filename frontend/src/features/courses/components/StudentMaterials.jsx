@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { requestTopics } from "../services/topicsService.js";
-import { getFile, groupMaterials, listMaterials } from "../services/materialsService.js";
+import { getFile, groupMaterials, listFolders, listMaterials } from "../services/materialsService.js";
 import "./CourseTopics.css";
 
 export default function StudentMaterials({ courseId, accessToken }) {
@@ -21,10 +21,18 @@ export default function StudentMaterials({ courseId, accessToken }) {
     setError("");
     let timer;
     const reload = () => Promise.all([requestTopics(courseId, accessToken, { signal }).catch(() => null),
-      listMaterials(courseId, accessToken, signal)])
-      .then(([topics, rows]) => {
+      listFolders(courseId, accessToken, signal).catch(() => null),
+      listMaterials(courseId, accessToken, signal).catch(e => ({ error: e.message }))])
+      .then(([legacy, folders, rows]) => {
         if (signal.aborted) return;
-        setResult({ topics, rows });
+        const topics = [...(folders || []), ...(legacy || []).filter(topic =>
+          !folders?.some(folder => folder.id === topic.id))];
+        if (rows.error) {
+          setPreview(null);
+          setError("");
+        }
+        setResult({ topics, rows: rows.error ? [] : rows, failed: rows.error, folders });
+
         timer = setTimeout(reload, 3000);
       })
       .catch(e => {
@@ -70,15 +78,16 @@ export default function StudentMaterials({ courseId, accessToken }) {
     <button onClick={() => refresh(n => n + 1)}>רענון</button>
     {error && <p role="alert">{error}</p>}
     {((!result && !error) || busy) && <p role="status">טוען…</p>}
-    {result?.topics === null && <p role="alert">טעינת התיקיות נכשלה. אפשר לנסות לרענן.</p>}
-    {result?.rows.length === 0 && <p>עדיין אין חומרי לימוד בקורס.</p>}
+    {result?.folders === null && !result.failed && <p role="alert">טעינת התיקיות נכשלה. אפשר לנסות לרענן.</p>}
+    {result?.failed && <p role="alert">{result.failed}</p>}
+    {!result?.failed && result?.rows.length === 0 && <p>עדיין אין חומרי לימוד בקורס.</p>}
     {result && groupMaterials(result.topics || [], result.rows).map(group =>
       <details key={group.id} open>
         <summary>{group.name} ({group.files.length})</summary>
-        {!group.files.length && <p>התיקייה ריקה</p>}
+        {!result.failed && !group.files.length && <p>התיקייה ריקה</p>}
         <ul>{group.files.map(row => <li key={row.id}>
           <strong><bdi>{row.title}</bdi></strong>
-          <div>{row.material_type} {row.uploaded_at && new Date(row.uploaded_at).toLocaleDateString("he-IL")}
+          <div><bdi>{row.original_filename !== row.title && row.original_filename}</bdi> {row.mime_type} {row.created_at && new Date(row.created_at).toLocaleDateString("he-IL")}
             {row.size_bytes != null && " · " + row.size_bytes.toLocaleString("he-IL") + " בתים"}</div>
           <button disabled={busy} onClick={() => openFile(row, false)}>צפייה</button>{" "}
           <button disabled={busy} onClick={() => openFile(row, true)}>הורדה</button>
