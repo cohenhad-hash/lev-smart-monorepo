@@ -163,13 +163,13 @@ def topics_route(course_id: UUID, token: str = Depends(require_access_token)):
         return get_topics(token, course_id)
 
 
-def load_materials(token: str, course_id: UUID, material_id: UUID | None = None, *, file_only=False):
+def load_materials(token: str, course_id: UUID, material_id: UUID | None = None, *, file_only=False, folders=False):
     with handle_course_errors("Could not load course materials."):
         client, user_id = get_authenticated_client(token)
         try:
-            return student_materials(client, user_id, course_id, material_id, file_only=file_only)
+            return student_materials(client, user_id, course_id, material_id, file_only=file_only, folders=folders)
         except NotEnrolled as exc:
-            raise HTTPException(403, "Student enrollment required.") from exc
+            raise HTTPException(403, "Access to this course is restricted.") from exc
         except MaterialMissing as exc:
             raise HTTPException(404, "Material not found.") from exc
 
@@ -177,6 +177,11 @@ def load_materials(token: str, course_id: UUID, material_id: UUID | None = None,
 @router.get("/{course_id}/materials", response_model=list[MaterialSummary])
 def materials_route(course_id: UUID, token: str = Depends(require_access_token)):
     return load_materials(token, course_id)
+
+
+@router.get("/{course_id}/materials/folders", response_model=list[CourseTopic])
+def folders_route(course_id: UUID, token: str = Depends(require_access_token)):
+    return load_materials(token, course_id, folders=True)
 
 
 @router.get("/{course_id}/materials/{material_id}", response_model=MaterialSummary)
@@ -189,7 +194,7 @@ def material_file(course_id: UUID, material_id: UUID, download: bool = False,
                   token: str = Depends(require_access_token)):
     row = load_materials(token, course_id, material_id, file_only=True)
     try:
-        name, mime, data = private_file(row["file_url"], course_id, token)
+        name, mime, data = private_file(row, course_id, token)
     except InvalidObject as exc:
         raise HTTPException(404, "Material not found.") from exc
     except (StorageUnavailable, RequestError) as exc:

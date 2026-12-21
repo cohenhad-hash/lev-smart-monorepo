@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from .repository import is_enrolled_student, read_materials
+from .repository import is_enrolled_student, read_materials, published_course, material_folders
 
 
 class NotEnrolled(Exception):
@@ -12,10 +12,14 @@ class MaterialMissing(Exception):
 
 
 def student_materials(
-    client, user_id: UUID, course_id: UUID, material_id: UUID | None = None, *, file_only=False
+    client, user_id: UUID, course_id: UUID, material_id: UUID | None = None, *, file_only=False, folders=False
 ):
     if not is_enrolled_student(client, course_id, user_id):
         raise NotEnrolled
+    if not published_course(client, course_id):
+        raise NotEnrolled
+    if folders:
+        return material_folders(client, course_id)
     if file_only and material_id is None:
         raise MaterialMissing
     rows = read_materials(client, course_id, material_id, file_only=file_only)

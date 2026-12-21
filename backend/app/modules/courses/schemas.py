@@ -94,5 +94,8 @@ class CourseTopic(BaseModel):
 class MaterialSummary(BaseModel):
     id: UUID
     title: str
-    material_type: str | None
-    uploaded_at: datetime | None
+    original_filename: str
+    folder_id: UUID | None
+    mime_type: str
+    size_bytes: int = Field(ge=0)
+    created_at: datetime
