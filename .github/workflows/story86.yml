@@ -38,6 +38,21 @@ jobs:
           grant select on public.users, public.courses, public.course_enrollments to authenticated;
           grant all on public.users, public.courses, public.course_enrollments, public.course_topics to service_role;
           -- Disposable test stack only. No link to the shared database.
+          alter table public.courses add column status text not null default 'draft';
+          create table public.course_folders(id uuid primary key, course_id uuid references courses(id), name text);
+          grant select on public.course_folders to authenticated;
+          grant all on public.course_folders to service_role;
+          alter table public.course_materials rename column file_url to storage_path;
+          alter table public.course_materials rename column uploaded_at to created_at;
+          alter table public.course_materials add column folder_id uuid references course_folders(id),
+            add column original_filename text not null, add column mime_type text not null,
+            add column size_bytes bigint not null, add column updated_at timestamptz default now(),
+            add unique(storage_path);
+          alter table public.course_folders enable row level security;
+          create policy test_folder_access on public.course_folders for select to authenticated using
+            (exists (select from public.course_enrollments e join public.courses c on c.id=e.course_id
+              where e.course_id=course_folders.course_id and e.user_id=auth.uid()
+              and e.role='student' and lower(c.status)='published'));
           alter table public.course_enrollments enable row level security;
           revoke insert, update, delete on public.course_enrollments from anon, authenticated;
           create policy test_own_enrollment on public.course_enrollments for select to authenticated
@@ -47,11 +62,12 @@ jobs:
           grant all on public.course_materials to service_role;
           create policy test_student_materials on public.course_materials for select to authenticated
             using (exists (select from public.course_enrollments e
-              where e.course_id=course_materials.course_id and e.user_id=auth.uid() and e.role='student'));
+              join public.courses c on c.id=e.course_id
+              where lower(c.status)='published' and e.course_id=course_materials.course_id and e.user_id=auth.uid() and e.role='student'));
           create policy test_student_files on storage.objects for select to authenticated
-            using (bucket_id='us86-test' and exists (select from public.course_enrollments e
+            using (bucket_id='course-materials' and exists (select from public.course_enrollments e
               join public.course_materials m on m.course_id=e.course_id
-              where e.course_id::text=split_part(objects.name,'/',1) and m.file_url=objects.name
+              where e.course_id::text=split_part(objects.name,'/',1) and m.storage_path=objects.name
               and e.user_id=auth.uid() and e.role='student'));
           notify pgrst, 'reload schema';
           SQL
@@ -63,7 +79,7 @@ jobs:
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export SUPABASE_ANON_KEY="$ANON_KEY"
           export SUPABASE_URL="http://$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}'):54321"
-          export COURSE_MATERIALS_BUCKET=us86-test
+          export COURSE_MATERIALS_BUCKET=course-materials
           docker compose up -d
           python -m venv "$RUNNER_TEMP/browser"
           source "$RUNNER_TEMP/browser/bin/activate"
