@@ -21,12 +21,22 @@ export async function listMaterials(course, token, signal) {
   return rows;
 }
 
+export async function listFolders(course, token, signal) {
+  return (await request(course, token, "/folders", signal)).json();
+}
+
 export function groupMaterials(topics, rows) {
   const groups = topics.map(t => ({ ...t, files: [] }));
   const index = new Map(groups.map(g => [g.id, g]));
   const other = { id: "other", name: "חומרים ללא תיקייה מזוהה", files: [] };
-  for (const row of rows) (index.get(row.topic_id) || other).files.push(row);
-  return other.files.length ? [...groups, other] : groups;
+  const root = { id: "root", name: "חומרי הקורס", files: [] };
+  for (const row of rows) {
+    const folder = row.folder_id === null ? root : index.get(row.folder_id ?? row.topic_id);
+    (folder || other).files.push(row);
+  }
+  if (root.files.length) groups.unshift(root);
+  if (other.files.length) groups.push(other);
+  return groups;
 }
 
 export async function getFile(course, token, row, download, signal) {
@@ -36,5 +46,5 @@ export async function getFile(course, token, row, download, signal) {
   if (!download && !/^(application\/pdf|image\/(jpeg|png)|text\/plain)(;|$)/i.test(blob.type))
     throw new Error("לא ניתן להציג קובץ זה");
   const encoded = response.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''([^;]+)/i);
-  return { blob, name: encoded ? decodeURIComponent(encoded[1]) : row.title };
+  return { blob, name: encoded ? decodeURIComponent(encoded[1]) : row.original_filename || row.title };
 }
