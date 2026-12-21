@@ -9,14 +9,15 @@ class MaterialTests(TestCase):
     def setUp(self):
         self.user, self.course, self.file = uuid4(), uuid4(), uuid4()
         self.db = MagicMock()
-        self.enrollment, self.files = MagicMock(), MagicMock()
+        self.enrollment, self.files, self.course_query = MagicMock(), MagicMock(), MagicMock()
         self.db.table.side_effect = {
-            "course_enrollments": self.enrollment, "course_materials": self.files
+            "course_enrollments": self.enrollment, "course_materials": self.files, "courses": self.course_query
         }.__getitem__
-        for query in (self.enrollment, self.files):
+        for query in (self.enrollment, self.files, self.course_query):
             for method in ("select", "eq", "limit", "order"):
                 getattr(query, method).return_value = query
         self.enrollment.execute.return_value.data = [{"id": "enrollment"}]
+        self.course_query.execute.return_value.data = [{"status": "Published"}]
         self.files.execute.return_value.data = []
 
     def test_list_checks_identity_role_and_course(self):
@@ -28,7 +29,7 @@ class MaterialTests(TestCase):
             call("role", "student")
         ])
         self.files.eq.assert_called_once_with("course_id", str(self.course))
-        self.files.select.assert_called_once_with("id, title, material_type, uploaded_at")
+        self.files.select.assert_called_once_with("id, title, original_filename, folder_id, mime_type, size_bytes, created_at")
 
     def test_empty(self):
         self.assertEqual(student_materials(self.db, self.user, self.course), [])

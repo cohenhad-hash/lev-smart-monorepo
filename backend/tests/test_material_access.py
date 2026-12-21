@@ -54,16 +54,19 @@ class AccessTests(TestCase):
         self.user, self.course, self.other, self.file = [str(uuid4()) for _ in range(4)]
         db.executescript("""
             CREATE TABLE course_enrollments(id, course_id, user_id, role);
-            CREATE TABLE course_materials(id, course_id, title, material_type, uploaded_at, file_url);
+            CREATE TABLE courses(id, status);
+            CREATE TABLE course_materials(id, course_id, title, mime_type, created_at, storage_path,
+                                          folder_id, original_filename, size_bytes);
         """)
         db.execute("INSERT INTO course_enrollments VALUES(1,?,?,'student')", (self.course, self.user))
-        db.execute("INSERT INTO course_materials VALUES(?,?,'A','document','2026-01-01',?)",
+        db.executemany("INSERT INTO courses VALUES(?, 'published')", [(self.course,), (self.other,)])
+        db.execute("INSERT INTO course_materials VALUES(?,?,'A','document','2026-01-01',?,NULL,'a.pdf',1)",
                    (self.file, self.course, self.course + "/lecture.pdf"))
 
     def test_enrolled(self):
         rows = student_materials(self.client, self.user, self.course)
         self.assertEqual(rows[0]["id"], self.file)
-        self.assertNotIn("file_url", rows[0])
+        self.assertNotIn("storage_path", rows[0])
 
     def test_revocation(self):
         self.assertTrue(student_materials(self.client, self.user, self.course, self.file, file_only=True))
@@ -87,26 +90,31 @@ class AccessTests(TestCase):
 @patch.dict(os.environ, SUPABASE_URL="https://local.invalid", SUPABASE_ANON_KEY="test",
             COURSE_MATERIALS_BUCKET="private")
 class StorageTests(TestCase):
+    def row(self, key, name="lesson.txt", mime="text/plain"):
+        return dict(storage_path=key, original_filename=name, folder_id=None, mime_type=mime)
+
     def test_private_formats(self):
         for ext, mime in [('pdf','application/pdf'), ('png','image/png'), ('jpg','image/jpeg'),
                           ('txt','text/plain'), ('html',None), ('docx',None)]:
             transport = Mock(return_value=SimpleNamespace(status_code=200, content=b"sample"))
             name = "file." + ext
-            self.assertEqual(private_file("abc/" + name, "abc", "student", transport=transport),
+            transport.return_value.json = lambda: {"signedURL": "/object/sign/file?token=test"}
+            row = self.row(f"abc/root/{uuid4()}-{name}", name, mime or "application/octet-stream")
+            self.assertEqual(private_file(row, "abc", "student", transport=transport),
                              (name, mime, b"sample"))
             self.assertFalse(transport.call_args.kwargs["follow_redirects"])
-            self.assertEqual(transport.call_args.kwargs["headers"]["Authorization"], "Bearer student")
+            self.assertEqual(transport.call_args_list[0].kwargs["headers"]["Authorization"], "Bearer student")
 
     def test_untrusted_paths_never_sent(self):
         transport = Mock()
         for value in ["other/a", "abc/../a", "abc/%252e%252e/a", "https://example.org/a",
                       "abc/%2e%2e/a", "https://local.invalid/storage/v1/object/public/private/abc/a"]:
             with self.assertRaises(InvalidObject):
-                private_file(value, "abc", "student", transport=transport)
+                private_file(self.row(value), "abc", "student", transport=transport)
         transport.assert_not_called()
 
     def test_storage_errors(self):
         for code in [302, 403, 404, 500]:
             transport = Mock(return_value=SimpleNamespace(status_code=code))
             with self.assertRaises(InvalidObject if code in (403, 404) else StorageUnavailable):
-                private_file("abc/a", "abc", "student", transport=transport)
+                private_file(self.row(f"abc/root/{uuid4()}-a"), "abc", "student", transport=transport)
