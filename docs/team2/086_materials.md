@@ -1,42 +1,35 @@
-# Story 86 — student metadata (272, 274, 277)
+# Story 86 — enrolled students reading published course materials (272–277)
 
-GET /api/courses/{course_id}/materials returns a list, newest first.
-GET /api/courses/{course_id}/materials/{material_id} returns one record.
-Use Authorization: Bearer with a Supabase user token. Both IDs are UUIDs.
-Fields: id, title, material_type, uploaded_at. No object URL or storage credentials.
-Missing credentials: 401. No student enrollment: 403. Missing or foreign record: 404.
-Invalid UUID: 422. An empty course returns [].
+All endpoints below use GET under /api/courses/{course_id}/materials and require
+a Supabase bearer token. The server checks course_enrollments.user_id and role
+student, and requires courses.status = published (case insensitive).
+Course IDs use courses.id as in the current Oriya branch.
 
-From backend run python -m unittest discover -s tests -p test_material*.py
-for isolated tests. For integration, run docker compose up --build from the root
-with development Supabase settings and use http://localhost:8000/docs.
-Check the same file under two courses and test again after removing access in a test fixture.
+- Base path: newest first, with id, title, original_filename, folder_id, mime_type,
+  size_bytes and created_at. A null folder_id is the course root.
+- /folders: course_folders(id, name, course_id). Existing Story 89 topics are
+  retained separately in the student UI and deduplicated by ID.
+- /{material_id}: a single course-scoped record.
+- /{material_id}/file: inline PDF, PNG, JPEG or plain text with matching MIME.
+  Add ?download=true for an attachment with the original filename.
 
-Before release confirm publication rules, topic mapping, original filename, byte size,
-private bucket and RLS with Story 79. The current schema has no publication flag.
-Only use where every student-readable row is published. The response does not include private storage paths.
+401: missing or invalid token. 403: no student enrollment or unpublished course.
+404: absent or foreign material. 415: download-only format. 422: invalid UUID.
 
-## Read-only bridge for tasks 273 and 276
+The backend defaults to the private course-materials bucket. Override with
+COURSE_MATERIALS_BUCKET for isolated tests. Keys follow
+courseUUID/(folderUUID or root)/UUID-sanitizedName. Supabase signs the path
+for 60 seconds with the caller JWT and anon key. The server fetches the bytes
+itself and never returns the signature or object path to the browser.
+Reads currently buffer each file. Confirm upload limits and SELECT policies
+for the student role before deploying. Do not use a service-role key in the app.
 
-GET /api/courses/{course_id}/materials/{material_id}/file?download=true
-returns an attachment. Omit download for PDF, PNG, JPEG and text previews.
-Both operations repeat the enrollment check and the course-scoped lookup.
-The server uses the caller JWT with the anon key and does not follow redirects.
-No bucket, policy or table is created. No service-role key is used.
+## Verification
 
-Set COURSE_MATERIALS_BUCKET only after confirming a private development bucket,
-its SELECT policy and the upload convention with Story 79. Without it file reads
-return 503. The provisional file_url convention is a course UUID followed by
-a slash and the object name, or its authenticated URL in that bucket.
-Confirm upload size limits before deployment. Responses currently buffer the file.
-
-## Student demo and release checks
-
-Open http://localhost:5173/courses/mine in an authenticated student session.
-The UI refreshes the list and topics. Unmapped records remain separate until
-the upload schema defines topic_id and size_bytes or equivalent fields.
-Check the displayed date, preview, downloaded filename and bytes against
-an uploaded development fixture. Repeat with a second course and another user.
-Verify direct storage and PostgREST requests reject unauthorized users, including
-anonymous requests. Confirm published-only visibility before enabling real data.
-SQLite tests exercise SQL predicates with an adapter, not Supabase RLS or Auth.
+The story86 workflow adapts the old schema on an ephemeral local Supabase
+instance only. It is not a migration for a shared database. For a team demo
+run docker compose up --build with approved development settings, then sign
+in as a student and open http://localhost:5173/courses/mine.
+Check a lecturer upload both at root and in a folder against its original
+filename, size, date and downloaded bytes. Verify the actual Story 79 schema,
+folder columns and policies before release.
