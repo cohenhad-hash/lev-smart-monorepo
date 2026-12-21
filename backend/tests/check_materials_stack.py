@@ -52,6 +52,8 @@ def run():
                     storage_path=key if cid == course else f"{cid}/root/{uuid4()}-lesson.txt")).raise_for_status()
         rows = httpx.get(path, headers=viewer).raise_for_status().json()
         assert len(rows) == 1 and rows[0]["id"] == item and "storage_path" not in rows[0]
+        assert rows[0]["folder_id"] == folder and rows[0]["original_filename"] == "lesson.txt"
+        assert rows[0]["size_bytes"] == len(data) and rows[0]["created_at"]
         assert httpx.get(path + "/" + item, headers=viewer).json() == rows[0]
         assert httpx.get(file.replace(course, other), headers=viewer).status_code == 403
         assert httpx.get(file.replace(item, foreign), headers=viewer).status_code == 404
@@ -88,6 +90,7 @@ def run():
             expect(section.frame_locator("iframe").locator("body")).to_contain_text("Study offline")
             with page.expect_download() as pending:
                 section.get_by_role("button", name="הורדה", exact=True).click()
+            assert pending.value.suggested_filename == "lesson.txt"
             assert pending.value.path().read_bytes() == data
             fixture = browser.new_page()
             fixture.set_content("<p>Course notes</p>")
@@ -116,6 +119,7 @@ def run():
                 assert attachment.content == content and attachment.headers["content-disposition"].startswith("attachment")
                 assert attachment.headers["cache-control"] == "private, no-store"
             print("PASS PDF, PNG, JPEG preview bytes, HTML download only and no-store", flush=True)
+            expect(section.locator("details").filter(has_text="notes.pdf").locator("summary")).to_contain_text("חומרי הקורס", timeout=10000)
             browser.close()
         print("PASS browser preview and download", flush=True)
         course_filter = {"id": "eq." + course}
