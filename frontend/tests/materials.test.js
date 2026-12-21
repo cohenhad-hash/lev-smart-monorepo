@@ -8,6 +8,11 @@ test("empty folders and unmapped materials remain visible", () => {
   assert.deepEqual(groupMaterials([], []), []);
 });
 
+test("root and folder records stay distinct", () => {
+  const groups = groupMaterials([{id:1}, {id:2}], [{folder_id:1}, {folder_id:null}]);
+  assert.deepEqual(groups.map(g => [g.id, g.files.length]), [["root",1],[1,1],[2,0]]);
+});
+
 test("anonymous access fails before fetch", async () => {
   await assert.rejects(listMaterials("a", ""), /להתחבר/);
 });
