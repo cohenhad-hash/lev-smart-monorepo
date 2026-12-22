@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +16,7 @@ from .repository import (
     get_course_lecturer_id,
     insert_student_enrollment,
     list_student_courses,
+    persist_course_material_upload,
     update_course_details,
 )
 from .schemas import (
@@ -28,6 +30,14 @@ from .schemas import (
 _MOCK_USERS_PATH = Path(__file__).with_name("mock_users.json")
 _ALLOWED_ROLES = {"lecturer", "admin"}
 _VIEWER_ROLES = {"student", "lecturer", "admin"}
+MAX_COURSE_MATERIAL_SIZE_BYTES = 25 * 1024 * 1024
+_MATERIAL_MIME_EXTENSIONS = {
+    "application/pdf": {".pdf"},
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {".docx"},
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": {".pptx"},
+    "image/png": {".png"},
+    "image/jpeg": {".jpg", ".jpeg"},
+}
 
 
 class CoursePersistenceNotConfigured(RuntimeError):
@@ -55,6 +65,10 @@ class EnrollmentAuthenticationError(Exception):
 
 
 class CourseNotEditableError(Exception):
+    pass
+
+
+class InvalidCourseMaterialError(ValueError):
     pass
 
 
@@ -286,6 +300,51 @@ def update_editable_course(
     if course is None:
         raise CourseNotEditableError("הקורס אינו זמין לעריכה.")
     return course
+
+
+def upload_course_material(
+    access_token: str,
+    course_id: UUID,
+    folder_id: UUID | None,
+    title: str,
+    filename: str | None,
+    mime_type: str | None,
+    content: bytes,
+) -> dict[str, Any]:
+    _, user_id = get_authenticated_client(access_token)
+    if not title.strip():
+        raise InvalidCourseMaterialError("יש להזין כותרת לחומר הלימוד.")
+    if not filename or not filename.strip():
+        raise InvalidCourseMaterialError("שם הקובץ חסר.")
+    if not content:
+        raise InvalidCourseMaterialError("לא ניתן להעלות קובץ ריק.")
+    if not mime_type or mime_type not in _MATERIAL_MIME_EXTENSIONS:
+        raise InvalidCourseMaterialError(
+            "סוג הקובץ אינו נתמך. ניתן להעלות PDF, DOCX, PPTX, PNG או JPG."
+        )
+
+    original_filename = Path(filename.replace("\\", "/")).name
+    extension = Path(original_filename).suffix.lower()
+    if extension not in _MATERIAL_MIME_EXTENSIONS[mime_type]:
+        raise InvalidCourseMaterialError("סוג הקובץ אינו תואם לסיומת הקובץ.")
+
+    safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", original_filename)
+    safe_filename = safe_filename.strip("._-")[:180]
+    if not safe_filename:
+        safe_filename = f"upload{extension}"
+
+    folder_path = str(folder_id) if folder_id is not None else "root"
+    storage_path = f"{course_id}/{folder_path}/{uuid4()}-{safe_filename}"
+    return persist_course_material_upload(
+        course_id=course_id,
+        folder_id=folder_id,
+        user_id=user_id,
+        title=title.strip(),
+        original_filename=original_filename,
+        storage_path=storage_path,
+        mime_type=mime_type,
+        content=content,
+    )
 
 
 # Backward-compatible in-memory flow used by the existing course-creation demo.

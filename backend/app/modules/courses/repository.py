@@ -8,6 +8,7 @@ import httpx
 from postgrest.exceptions import APIError
 from pydantic import ValidationError
 from supabase import Client, SupabaseException, create_client
+from storage3.utils import StorageException
 
 from .schemas import Course
 
@@ -20,6 +21,14 @@ class CourseStoreNotConfigured(RuntimeError):
 
 
 class CourseStoreError(RuntimeError):
+    pass
+
+
+class CourseMaterialPermissionError(Exception):
+    pass
+
+
+class CourseFolderNotFoundError(Exception):
     pass
 
 
@@ -189,3 +198,119 @@ def update_course_details(
         .execute()
     )
     return result.data[0] if result.data else None
+
+
+def persist_course_material_upload(
+    *,
+    course_id: UUID,
+    folder_id: UUID | None,
+    user_id: UUID,
+    title: str,
+    original_filename: str,
+    storage_path: str,
+    mime_type: str,
+    content: bytes,
+) -> dict[str, Any]:
+    client = _get_supabase_client()
+
+    try:
+        course_result = (
+            client.table("courses")
+            .select("lecturer_id, ta_ids")
+            .eq("course_id", str(course_id))
+            .limit(1)
+            .execute()
+        )
+        courses = course_result.data
+        if not isinstance(courses, list):
+            raise CourseStoreError(
+                "Supabase returned an invalid course permission result"
+            )
+        if not courses:
+            raise CourseMaterialPermissionError(
+                "אין לך הרשאה להעלות חומרי לימוד לקורס הזה."
+            )
+        if not isinstance(courses[0], dict):
+            raise CourseStoreError(
+                "Supabase returned an invalid course permission result"
+            )
+
+        course = courses[0]
+        is_lecturer = str(course.get("lecturer_id")) == str(user_id)
+        teaching_assistants = course.get("ta_ids") or []
+        is_assigned_ta = str(user_id) in {str(value) for value in teaching_assistants}
+        if not (is_lecturer or is_assigned_ta):
+            enrollment_result = (
+                client.table("course_enrollments")
+                .select("role")
+                .eq("course_id", str(course_id))
+                .eq("user_id", str(user_id))
+                .eq("role", "ta")
+                .limit(1)
+                .execute()
+            )
+            if not enrollment_result.data:
+                raise CourseMaterialPermissionError(
+                    "אין לך הרשאה להעלות חומרי לימוד לקורס הזה."
+                )
+
+        if folder_id is not None:
+            folder_result = (
+                client.table("course_folders")
+                .select("id")
+                .eq("id", str(folder_id))
+                .eq("course_id", str(course_id))
+                .limit(1)
+                .execute()
+            )
+            if not folder_result.data:
+                raise CourseFolderNotFoundError(
+                    "התיקייה לא קיימת בקורס המבוקש."
+                )
+    except (APIError, httpx.HTTPError, SupabaseException) as error:
+        raise CourseStoreError("Supabase could not validate the course material upload") from error
+
+    bucket = client.storage.from_("course-materials")
+    try:
+        bucket.upload(
+            storage_path,
+            content,
+            {"content-type": mime_type, "upsert": "false"},
+        )
+    except (APIError, httpx.HTTPError, SupabaseException, StorageException) as error:
+        raise CourseStoreError("Supabase Storage could not save the course material") from error
+
+    material_data = {
+        "course_id": str(course_id),
+        "folder_id": str(folder_id) if folder_id else None,
+        "title": title,
+        "original_filename": original_filename,
+        "storage_path": storage_path,
+        "mime_type": mime_type,
+        "size_bytes": len(content),
+        "uploaded_by": str(user_id),
+    }
+    try:
+        response = (
+            client.table("course_materials")
+            .insert(material_data)
+            .select("*")
+            .execute()
+        )
+        rows = response.data
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+            raise CourseStoreError(
+                "Supabase returned an invalid course material insert result"
+            )
+        return rows[0]
+    except (APIError, httpx.HTTPError, SupabaseException, CourseStoreError) as error:
+        try:
+            bucket.remove([storage_path])
+        except (APIError, httpx.HTTPError, SupabaseException, StorageException):
+            logger.exception(
+                "Storage rollback failed for course material path %s",
+                storage_path,
+            )
+        if isinstance(error, CourseStoreError):
+            raise
+        raise CourseStoreError("Supabase could not save the course material record") from error

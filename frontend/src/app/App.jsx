@@ -18,7 +18,7 @@ export default function App({ accessToken }) {
     <BrowserRouter>
       <AppLayout>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<HomePage accessToken={accessToken} />} />
           <Route path="/student-dashboard" element={<StudentDashboardPage />} />
 
           <Route

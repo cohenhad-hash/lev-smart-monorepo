@@ -2,19 +2,36 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from httpx import RequestError
 from postgrest.exceptions import APIError
 from supabase_auth.errors import AuthApiError
+from starlette.concurrency import run_in_threadpool
 
-from .repository import CourseStoreError, CourseStoreNotConfigured
+from .repository import (
+    CourseFolderNotFoundError,
+    CourseMaterialPermissionError,
+    CourseStoreError,
+    CourseStoreNotConfigured,
+)
 from .schemas import (
     Course,
     CourseCreateRequest,
     CourseDetails,
     CourseDraftCreateRequest,
     CourseListResponse,
+    CourseMaterialResponse,
     CourseResponse,
     CourseStatusUpdateRequest,
     CourseSummary,
@@ -23,6 +40,8 @@ from .schemas import (
 )
 from .service import (
     CourseNotEditableError,
+    InvalidCourseMaterialError,
+    MAX_COURSE_MATERIAL_SIZE_BYTES,
     CoursePersistenceNotConfigured,
     EnrollmentAuthenticationError,
     EnrollmentConfigurationError,
@@ -38,6 +57,7 @@ from .service import (
     save_course,
     update_course_status,
     update_editable_course,
+    upload_course_material,
 )
 
 router = APIRouter(prefix="/api/courses", tags=["Courses"])
@@ -254,3 +274,52 @@ def update_course_route(
 ):
     with handle_course_errors("שמירת פרטי הקורס נכשלה."):
         return update_editable_course(access_token, course_id, request_data)
+
+
+@router.post(
+    "/{course_id}/materials",
+    response_model=CourseMaterialResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_course_material_route(
+    course_id: UUID,
+    file: UploadFile = File(...),
+    title: str = Form(...),
+    folder_id: UUID | None = Form(None),
+    access_token: str = Depends(require_access_token),
+):
+    content = await file.read(MAX_COURSE_MATERIAL_SIZE_BYTES + 1)
+    if len(content) > MAX_COURSE_MATERIAL_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="גודל הקובץ חורג מהמגבלה של 25MB.",
+        )
+
+    try:
+        with handle_course_errors("העלאת חומר הלימוד נכשלה."):
+            return await run_in_threadpool(
+                upload_course_material,
+                access_token,
+                course_id,
+                folder_id,
+                title,
+                file.filename,
+                file.content_type,
+                content,
+            )
+    except InvalidCourseMaterialError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except CourseFolderNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except CourseMaterialPermissionError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
+    except CourseStoreNotConfigured as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="שירות אחסון הקורסים אינו מוגדר.",
+        ) from error
+    except CourseStoreError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="שמירת חומר הלימוד נכשלה.",
+        ) from error

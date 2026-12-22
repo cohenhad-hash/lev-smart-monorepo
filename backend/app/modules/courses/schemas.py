@@ -110,3 +110,17 @@ class CourseViewer(BaseModel):
 class CourseListResponse(BaseModel):
     user: CourseViewer
     courses: list[Course]
+
+
+class CourseMaterialResponse(BaseModel):
+    id: UUID
+    course_id: UUID
+    folder_id: UUID | None
+    title: str
+    original_filename: str
+    storage_path: str
+    mime_type: str
+    size_bytes: int
+    uploaded_by: UUID
+    created_at: datetime
+    updated_at: datetime

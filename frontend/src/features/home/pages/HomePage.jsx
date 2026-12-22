@@ -14,7 +14,7 @@ const features = [
   { icon: "◷", title: "מעקב התקדמות", description: "עקבו אחר ההתקדמות והיעדים הלימודיים שלכם.", status: "בקרוב" },
 ];
 
-export default function HomePage() {
+export default function HomePage({ accessToken }) {
   const [courseViewer, setCourseViewer] = useState(null);
   const [courses, setCourses] = useState([]);
   const [isLoadingCourses, setIsLoadingCourses] = useState(Boolean(courseUserId));
@@ -125,6 +125,7 @@ export default function HomePage() {
             key={course.course_id}
             course={course}
             user={courseViewer}
+            accessToken={accessToken}
             onCourseStatusUpdated={replaceCourse}
           />
         ))}
