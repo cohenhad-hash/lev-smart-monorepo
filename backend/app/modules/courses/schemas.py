@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 
 class Course(BaseModel):
@@ -24,7 +24,7 @@ class EnrollStudentRequest(BaseModel):
 
 
 class CourseSummary(BaseModel):
-    id: UUID = Field(validation_alias="course_id")
+    id: UUID = Field(validation_alias=AliasChoices("course_id", "id"))
     course_code: str
     title: str
 

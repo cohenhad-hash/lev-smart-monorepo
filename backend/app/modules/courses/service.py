@@ -13,14 +13,14 @@ from supabase import Client, create_client
 
 from .repository import (
     find_student,
-    insert_topic,
-    is_enrolled_student,
-    list_topics,
-    list_teaching_courses,
     get_course_for_edit,
     get_course_lecturer_id,
     insert_student_enrollment,
+    insert_topic,
+    is_enrolled_student,
     list_student_courses,
+    list_teaching_courses,
+    list_topics,
     persist_course_material_upload,
     update_course_details,
 )
@@ -29,6 +29,7 @@ from .schemas import (
     CourseCreateRequest,
     CourseResponse,
     CourseViewer,
+    TopicCreate,
     UpdateCourseRequest,
 )
 
@@ -50,7 +51,7 @@ class CoursePersistenceNotConfigured(RuntimeError):
 
 
 class InvalidCourseStatus(ValueError):
-from .schemas import CourseCreateRequest, CourseResponse, TopicCreate, UpdateCourseRequest
+    pass
 
 
 class StudentNotFoundError(Exception):

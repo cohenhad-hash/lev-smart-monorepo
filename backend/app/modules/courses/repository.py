@@ -157,7 +157,7 @@ def get_course_lecturer_id(client: Client, course_id: UUID) -> UUID | None:
 def list_student_courses(client: Client, student_id: UUID) -> list[dict]:
     result = (
         client.table("course_enrollments")
-        .select("courses!inner(course_id, course_code, title)")
+        .select("courses!inner(course_id, course_code, title, lecturer_id)")
         .eq("user_id", str(student_id))
         .eq("role", "student")
         .execute()
@@ -177,7 +177,7 @@ def list_student_courses(client: Client, student_id: UUID) -> list[dict]:
     for course in courses:
         lecturer = lecturers.get(course["lecturer_id"], {})
         summaries.append({
-            "id": course["id"],
+            "course_id": course.get("course_id") or course.get("id"),
             "title": course["title"],
             "course_code": course["course_code"],
             "lecturer_name": lecturer.get("fullName"),
@@ -188,7 +188,7 @@ def list_student_courses(client: Client, student_id: UUID) -> list[dict]:
 
 def list_teaching_courses(client: Client, lecturer_id: UUID) -> list[dict]:
     return (
-        client.table("courses").select("id, course_code, title")
+        client.table("courses").select("course_id, course_code, title")
         .eq("lecturer_id", str(lecturer_id)).order("title").execute().data
     )
 
@@ -352,3 +352,37 @@ def persist_course_material_upload(
         if isinstance(error, CourseStoreError):
             raise
         raise CourseStoreError("Supabase could not save the course material record") from error
+
+
+def is_enrolled_student(client: Client, course_id: UUID, user_id: UUID) -> bool:
+    result = (
+        client.table("course_enrollments")
+        .select("id")
+        .eq("course_id", str(course_id))
+        .eq("user_id", str(user_id))
+        .eq("role", "student")
+        .limit(1)
+        .execute()
+    )
+    return bool(result.data)
+
+
+def insert_topic(client: Client, course_id: UUID, name: str) -> dict:
+    result = (
+        client.table("course_topics")
+        .insert({"course_id": str(course_id), "name": name})
+        .execute()
+    )
+    return result.data[0]
+
+
+def list_topics(client: Client, course_id: UUID) -> list[dict]:
+    return (
+        client.table("course_topics")
+        .select("id, course_id, name")
+        .eq("course_id", str(course_id))
+        .order("created_at")
+        .order("id")
+        .execute()
+        .data
+    )

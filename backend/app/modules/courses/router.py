@@ -35,38 +35,35 @@ from .schemas import (
     CourseResponse,
     CourseStatusUpdateRequest,
     CourseSummary,
-    CourseTopic,
-    TopicCreate,
     EnrollmentByEmail,
     StudentCourse,
+    CourseTopic,
     EnrollStudentRequest,
+    TopicCreate,
     UpdateCourseRequest,
 )
 from .service import (
     CourseNotEditableError,
-    InvalidCourseMaterialError,
-    MAX_COURSE_MATERIAL_SIZE_BYTES,
     CoursePersistenceNotConfigured,
     EnrollmentAuthenticationError,
     EnrollmentConfigurationError,
     EnrollmentPermissionError,
-    InvalidCourseStatus,
+    InvalidCourseMaterialError,
     CourseUnavailableError,
+    InvalidCourseStatus,
+    MAX_COURSE_MATERIAL_SIZE_BYTES,
     create_topic,
-    get_topics,
-    EnrollmentAuthenticationError,
-    EnrollmentConfigurationError,
-    EnrollmentPermissionError,
-    StudentNotFoundError,
-    get_teaching_courses,
-    StudentAlreadyEnrolledError,
     create_course,
     enroll_student_with_token,
     get_courses_for_user,
     get_editable_course,
     get_my_courses,
+    get_teaching_courses,
+    get_topics,
     list_courses,
     save_course,
+    StudentAlreadyEnrolledError,
+    StudentNotFoundError,
     update_course_status,
     update_editable_course,
     upload_course_material,
@@ -119,10 +116,16 @@ def handle_course_errors(failure_detail: str):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="אין הרשאה לבצע את הפעולה.",
-            ) from error
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=failure_detail) from error
-    except RequestError as error:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=failure_detail) from error
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=failure_detail,
+        ) from exc
+    except RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=failure_detail,
+        ) from exc
 
 
 @router.get(
@@ -341,3 +344,22 @@ async def upload_course_material_route(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="שמירת חומר הלימוד נכשלה.",
         ) from error
+
+
+@router.post("/{course_id}/topics", response_model=CourseTopic, status_code=201)
+def create_topic_route(
+    course_id: UUID,
+    request: TopicCreate,
+    token: str = Depends(require_access_token),
+):
+    with handle_course_errors("שמירת הנושא נכשלה."):
+        return create_topic(token, course_id, request)
+
+
+@router.get("/{course_id}/topics", response_model=list[CourseTopic])
+def topics_route(
+    course_id: UUID,
+    token: str = Depends(require_access_token),
+):
+    with handle_course_errors("טעינת הנושאים נכשלה."):
+        return get_topics(token, course_id)
