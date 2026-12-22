@@ -114,3 +114,65 @@ def load_dashboard_data() -> Dict[str, Any]:
         "users": USERS,
     }
     return deepcopy(data)
+
+
+def load_student_dashboard_data(student_id: str) -> Dict[str, Any]:
+    data = load_dashboard_data()
+    student = next(
+        (
+            user
+            for user in data["users"]
+            if user["id"] == student_id and user["role"] == "student"
+        ),
+        None,
+    )
+    if student is None:
+        student = next(user for user in data["users"] if user["role"] == "student")
+
+    student = {**student, "id": student_id}
+    student_submissions = [
+        submission
+        for submission in data["submissions"]
+        if submission["student_id"] == student_id
+    ]
+    submitted_assignment_ids = {
+        submission["assignment_id"]
+        for submission in student_submissions
+        if submission["status"] == "submitted"
+    }
+    assignments = data["assignments"]
+    courses_by_id = {course["course_id"]: course for course in data["courses"]}
+    grades = [
+        submission["grade"]
+        for submission in student_submissions
+        if submission["grade"] is not None
+    ]
+    submitted_count = sum(
+        assignment["assignment_id"] in submitted_assignment_ids
+        for assignment in assignments
+    )
+
+    return {
+        "student": student,
+        "averageGrade": sum(grades) / len(grades) if grades else None,
+        "assignmentsProgress": {
+            "submitted": submitted_count,
+            "total": len(assignments),
+            "percentage": round(submitted_count / len(assignments) * 100)
+            if assignments
+            else 0,
+        },
+        "upcomingAssignments": [
+            {
+                "id": assignment["assignment_id"],
+                "title": assignment["title"],
+                "courseName": courses_by_id.get(assignment["course_id"], {}).get(
+                    "title", ""
+                ),
+                "dueDate": assignment["due_date"],
+                "status": "לא התחיל",
+            }
+            for assignment in assignments
+            if assignment["assignment_id"] not in submitted_assignment_ids
+        ],
+    }

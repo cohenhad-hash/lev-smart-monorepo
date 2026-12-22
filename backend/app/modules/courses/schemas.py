@@ -19,6 +19,7 @@ class Course(BaseModel):
 
 
 class EnrollStudentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     user_id: UUID
 
 
@@ -26,6 +27,16 @@ class CourseSummary(BaseModel):
     id: UUID = Field(validation_alias="course_id")
     course_code: str
     title: str
+
+
+class StudentCourse(CourseSummary):
+    lecturer_name: str | None
+    lecturer_email: str | None
+
+
+class EnrollmentByEmail(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class CourseDetails(CourseSummary):
@@ -55,9 +66,14 @@ class CourseCreateRequest(BaseModel):
     ta_ids: list[str] = Field(default_factory=list)
     syllabus_url: str | None = ""
 
-    @field_validator(
-        "course_code", "title", "description", "semester", "lecturer_id", mode="before"
-    )
+    @field_validator("syllabus_url")
+    @classmethod
+    def validate_syllabus(cls, value: str | None):
+        if value:
+            HttpUrl(value)
+        return value
+
+    @field_validator("course_code", "title", "description", "semester", "lecturer_id", mode="before")
     @classmethod
     def not_blank(cls, value: str):
         if isinstance(value, str):
@@ -124,3 +140,14 @@ class CourseMaterialResponse(BaseModel):
     uploaded_by: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class TopicCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(strict=True, min_length=1, max_length=120, pattern=r"^[^\p{Cc}]+$")
+
+
+class CourseTopic(BaseModel):
+    id: UUID
+    course_id: UUID
+    name: str

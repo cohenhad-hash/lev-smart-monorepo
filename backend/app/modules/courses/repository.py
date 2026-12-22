@@ -162,7 +162,45 @@ def list_student_courses(client: Client, student_id: UUID) -> list[dict]:
         .eq("role", "student")
         .execute()
     )
-    return [row["courses"] for row in result.data]
+
+    courses = [row["courses"] for row in result.data]
+    if not courses:
+        return []
+
+    # Team 2 has no foreign key between courses.lecturer_id and users.
+    ids = sorted({course["lecturer_id"] for course in courses})
+    profiles = (
+        client.table("users").select("id, fullName, email").in_("id", ids).execute()
+    )
+    lecturers = {row["id"]: row for row in profiles.data}
+    summaries = []
+    for course in courses:
+        lecturer = lecturers.get(course["lecturer_id"], {})
+        summaries.append({
+            "id": course["id"],
+            "title": course["title"],
+            "course_code": course["course_code"],
+            "lecturer_name": lecturer.get("fullName"),
+            "lecturer_email": lecturer.get("email"),
+        })
+    return summaries
+
+
+def list_teaching_courses(client: Client, lecturer_id: UUID) -> list[dict]:
+    return (
+        client.table("courses").select("id, course_code, title")
+        .eq("lecturer_id", str(lecturer_id)).order("title").execute().data
+    )
+
+
+def find_student(client: Client, identifier: UUID | str) -> UUID | None:
+    query = client.table("users").select("id").eq("role", "student")
+    if isinstance(identifier, UUID):
+        query = query.eq("id", str(identifier))
+    else:
+        query = query.eq("email", identifier.lower())
+    rows = query.limit(1).execute().data
+    return UUID(rows[0]["id"]) if rows else None
 
 
 def get_course_for_edit(

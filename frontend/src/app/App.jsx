@@ -23,7 +23,7 @@ export default function App({ accessToken }) {
 
           <Route
             path="/courses/student-picker"
-            element={<StudentPicker />}
+            element={<StudentPicker accessToken={accessToken} />}
           />
           <Route
             path="/courses/mine"

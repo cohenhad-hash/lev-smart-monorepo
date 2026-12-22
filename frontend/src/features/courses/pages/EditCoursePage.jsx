@@ -1,3 +1,4 @@
+import CourseTopics from "../components/CourseTopics.jsx";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import CourseForm from "../components/CourseForm.jsx";
@@ -90,6 +91,7 @@ function ConnectedCourseEditor({ courseId, accessToken }) {
       {error && <p role="alert">{error}</p>}
       {saved && <p role="status">פרטי הקורס נשמרו.</p>}
 
+      {course && <CourseTopics courseId={courseId} accessToken={accessToken} editable />}
       {course && (
         <CourseForm
           initialData={course}

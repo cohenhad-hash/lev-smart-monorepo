@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_BASE_URL = import.meta.env?.VITE_API_URL || "http://localhost:8000";
 
 async function requestCourseEdit(courseId, accessToken, options) {
   const response = await fetch(
@@ -42,9 +42,9 @@ export function saveCourseDetails(courseId, accessToken, values) {
     body: JSON.stringify({
       course_code: values.course_code.trim(),
       title: values.title.trim(),
-      description: values.description.trim() || null,
-      semester: values.semester.trim() || null,
-      syllabus_url: values.syllabus_url.trim() || null,
+      description: values.description?.trim() || null,
+      semester: values.semester?.trim() || null,
+      syllabus_url: values.syllabus_url?.trim() || null,
     }),
   });
 }
