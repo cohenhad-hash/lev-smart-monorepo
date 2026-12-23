@@ -428,3 +428,28 @@ def delete_material_record(client: Client, course_id: UUID, material_id: UUID) -
     )
     # If the row did not exist, the service will already have raised 404 on fetch.
     return True
+
+
+def published_course(client: Client, course_id: UUID) -> bool:
+    rows = client.table("courses").select("status").eq("course_id", str(course_id)).limit(1).execute().data
+    return bool(rows) and str(rows[0].get("status")).lower() == "published"
+
+
+def material_folders(client: Client, course_id: UUID):
+    return (client.table("course_folders").select("id, name, course_id")
+            .eq("course_id", str(course_id)).order("name").execute().data)
+
+
+def read_materials(
+    client: Client, course_id: UUID, material_id: UUID | None = None, *, file_only=False
+) -> list[dict]:
+    query = (
+        client.table("course_materials")
+        .select("storage_path, folder_id, original_filename, mime_type" if file_only else
+                "id, title, original_filename, folder_id, mime_type, size_bytes, created_at")
+        .eq("course_id", str(course_id))
+    )
+    if material_id is not None:
+        return query.eq("id", str(material_id)).limit(1).execute().data
+    return query.order("created_at", desc=True).order("id").execute().data
+

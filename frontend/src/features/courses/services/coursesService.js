@@ -1,6 +1,6 @@
 import { lecturers, tas, semesters } from "./mockData.js";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_BASE_URL = import.meta.env?.VITE_API_URL || "http://localhost:8000";
 const inMemoryCourses = [];
 
 async function responseError(response, fallback) {
@@ -124,3 +124,4 @@ export function getTAs() {
 export function getSemesters() {
   return Promise.resolve(semesters);
 }
+

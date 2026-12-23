@@ -1,4 +1,5 @@
 import React from "react";
+import StudentAssignmentsPage from "../features/submissions/StudentAssignmentsPage.jsx";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import AppLayout from "../shared/components/layout/AppLayout.jsx";
@@ -37,6 +38,7 @@ export default function App({ accessToken }) {
             path="/courses/mine"
             element={<MyCoursesPage accessToken={accessToken} />}
           />
+          <Route path="/courses/:courseId/assignments" element={<StudentAssignmentsPage accessToken={accessToken} />} />
           <Route
             path="/courses/edit-demo"
             element={<EditCoursePage />}

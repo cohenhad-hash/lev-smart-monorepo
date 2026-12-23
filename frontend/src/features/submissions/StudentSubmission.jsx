@@ -4,8 +4,7 @@ import { MAX_SUBMISSION_BYTES, SUBMISSION_ACCEPT, validateSubmissionFile,
 import "./StudentSubmission.css";
 
 /**
- * Independent US72 UI. The parent supplies real authenticated adapters when
- * US68's assignment API is agreed. It never claims a mock upload succeeded.
+ * US72 submission UI with authenticated adapters. It never claims a mock upload succeeded.
  * A parent should key this component by course, assignment and session.
  */
 export default function StudentSubmission({ courseId, assignment, accessToken,
@@ -106,6 +105,7 @@ export default function StudentSubmission({ courseId, assignment, accessToken,
       <button type="button" onClick={() => setReload(n => n + 1)}>בדיקת מצב ההגשה מחדש</button>}
     {receipt && <div className="submission-receipt" role="status">
       <strong>ההגשה נשמרה בהצלחה.</strong>
+      {assignment.due_date && <span>{Date.parse(receipt.submitted_at) > Date.parse(assignment.due_date) ? "הוגש באיחור" : "הוגש בזמן"}</span>}
       <bdi>{receipt.original_filename}</bdi>
       <span>{(receipt.size_bytes / 1_000_000).toFixed(2)} MB</span>
       <span>תאריך הגשה: {new Date(receipt.submitted_at).toLocaleString("he-IL")}</span>

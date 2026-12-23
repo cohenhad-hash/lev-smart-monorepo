@@ -1,0 +1,74 @@
+name: Story 72 isolated assignment integration
+on:
+  push:
+    branches: ['feature/oriya-us72-sprint3']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JWT_SECRET: disposable-ci-only-test-key-not-a-real-secret
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Docker Compose build
+        run: docker compose build
+      - name: Full backend tests
+        run: docker compose run --rm --no-deps backend python -m pytest -q -rs
+      - name: Full frontend tests and Vite build
+        if: always()
+        run: |
+          docker compose run --rm --no-deps frontend sh -c 'node --test tests/*.test.js'
+          docker compose run --rm --no-deps frontend npx vite build
+      - name: Isolated Supabase plus Hadas contract fixture
+        if: always()
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" supabase@2.39.2
+          cli="$RUNNER_TEMP/tools/node_modules/.bin/supabase"
+          "$cli" init
+          excluded=studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
+          if ! SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io "$cli" start -x "$excluded"; then
+            SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io "$cli" start -x "$excluded"
+          fi
+          "$cli" status -o json > "$RUNNER_TEMP/local.json"
+          psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 -f backend/app/modules/courses/migrations/001_create_courses.sql -f backend/app/modules/courses/migrations/002_create_course_materials.sql -f backend/app/modules/courses/migrations/003_student_material_access.sql -f docs/team2/089_course_topics.sql -f backend/tests/us72_assignments_fixture.sql -f backend/app/modules/submissions/migrations/001_create_assignment_submissions.sql
+          psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.users (id uuid primary key, "fullName" text, role text, email text);
+          grant select on public.users to authenticated;
+          grant all on public.users, public.courses, public.course_enrollments, public.course_topics to service_role;
+          notify pgrst, 'reload schema';
+          SQL
+      - name: Browser upload, RLS, storage, performance and regression
+        if: always()
+        run: |
+          export ANON_KEY="$(jq -er .ANON_KEY "$RUNNER_TEMP/local.json")"
+          export SERVICE_ROLE_KEY="$(jq -er .SERVICE_ROLE_KEY "$RUNNER_TEMP/local.json")"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export SUPABASE_URL="http://$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}'):54321"
+          cat > "$RUNNER_TEMP/us72-compose.yml" <<'YAML'
+          services:
+            backend:
+              command: uvicorn --app-dir /app/tests us72_fixture_app:app --host 0.0.0.0 --port 8000
+          YAML
+          docker compose -f docker-compose.yml -f "$RUNNER_TEMP/us72-compose.yml" up -d
+          python -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright httpx python-docx python-pptx
+          playwright install --with-deps chromium
+          curl -fsS --retry 15 --retry-connrefused http://localhost:8000/health
+          curl -fsS --retry 15 --retry-connrefused http://localhost:5173/ > /dev/null
+          failed=0
+          python backend/tests/check_submissions_stack.py || failed=1
+          python backend/tests/check_materials_stack.py || failed=1
+          python backend/tests/e2e_course_creation.py || failed=1
+          python backend/tests/check_topics_stack.py || failed=1
+          exit "$failed"
+      - name: Compose diagnostics
+        if: failure()
+        run: docker compose logs --tail 100 backend frontend

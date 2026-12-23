@@ -53,6 +53,7 @@ test("GET reads own persisted submission; null is only successful absence", asyn
 test("POST submits file only and requires 201 plus validated receipt", async () => {
   const pdf = new File(["%PDF-1.7"],"answer.pdf",{type:"application/pdf"});
   const api = createSubmissionApi({baseUrl:"http://localhost:8000/",fetchImpl:async (url,opts) => {
+    assert.equal(url,"http://localhost:8000/api/courses/course-a/assignments/assignment-a/submissions");
     assert.equal(opts.method,"POST");
     assert.equal(opts.headers.Authorization,"Bearer test-session");
     assert.equal(opts.headers["Content-Type"],undefined);

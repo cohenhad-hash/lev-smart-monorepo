@@ -1,10 +1,10 @@
 import { validateSubmissionFile, validateSubmissionReceipt } from "./submissionValidation.js";
 
-// Proposed US72 route. The actual endpoint can be selected by the integrator
-// once US68 defines the assignment contract. Not connected to a live app route.
+// US72: POST matches US68's contract; GET /mine is an own-receipt endpoint.
+// GET /submissions (lecturer roster) is reserved for US82.
 export function createSubmissionApi({ baseUrl, fetchImpl = globalThis.fetch,
   endpoint = (courseId, assignmentId) =>
-    `/api/courses/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(assignmentId)}/submissions/mine` }) {
+    `/api/courses/${encodeURIComponent(courseId)}/assignments/${encodeURIComponent(assignmentId)}/submissions` }) {
   const origin = baseUrl.replace(/\/$/, "");
 
   async function request({ courseId, assignmentId, accessToken, signal, file }) {
@@ -20,7 +20,7 @@ export function createSubmissionApi({ baseUrl, fetchImpl = globalThis.fetch,
     }
     let response;
     try {
-      response = await fetchImpl(origin + endpoint(courseId, assignmentId), {
+      response = await fetchImpl(origin + endpoint(courseId, assignmentId) + (file === undefined ? "/mine" : ""), {
         method: file === undefined ? "GET" : "POST", headers, body, signal,
         cache: "no-store", redirect: "error",
       });

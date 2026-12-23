@@ -1,4 +1,5 @@
-import CourseTopics from "../components/CourseTopics.jsx";
+import { Link } from "react-router-dom";
+import StudentMaterials from "../components/StudentMaterials.jsx";
 import { useEffect, useState } from "react";
 import { fetchMyCourses } from "../services/myCoursesService.js";
 
@@ -46,7 +47,8 @@ export default function MyCoursesPage({ accessToken }) {
                 מרצה: {course.lecturer_name || (!course.lecturer_email && "פרטי המרצה אינם זמינים")}
                 {course.lecturer_email && <bdi> {course.lecturer_email}</bdi>}
               </div>
-              <CourseTopics courseId={course.id} accessToken={accessToken} />
+              <Link to={`/courses/${course.id}/assignments`}>מטלות והגשות</Link>
+              <StudentMaterials courseId={course.id} accessToken={accessToken} />
             </li>
           ))}
         </ul>
@@ -54,3 +56,4 @@ export default function MyCoursesPage({ accessToken }) {
     </section>
   );
 }
+

@@ -1,0 +1,68 @@
+name: Story 86 student materials
+on:
+  push:
+    branches: [Oriya, 'qa/us86-*']
+permissions:
+  contents: read
+jobs:
+  courses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      JWT_SECRET: disposable-ci-only-test-key-not-a-real-secret
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Docker Compose build
+        run: docker compose build
+      - name: Full backend tests
+        run: docker compose run --rm --no-deps backend python -m pytest -q -rs
+      - name: Full frontend tests and Vite build
+        if: always()
+        run: |
+          docker compose run --rm --no-deps frontend sh -c 'node --test tests/*.test.js'
+          docker compose run --rm --no-deps frontend npx vite build
+      - name: Start disposable Supabase and apply actual course migrations
+        id: supabase
+        if: always()
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tools" supabase@2.39.2
+          cli="$RUNNER_TEMP/tools/node_modules/.bin/supabase"
+          "$cli" init
+          # Use the official GHCR mirror first rather than ECR's rate-limited endpoint.
+          excluded=studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
+          if ! SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io "$cli" start -x "$excluded"; then
+            SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io "$cli" start -x "$excluded"
+          fi
+          "$cli" status -o json > "$RUNNER_TEMP/local.json"
+          psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 -f backend/app/modules/courses/migrations/001_create_courses.sql -f backend/app/modules/courses/migrations/002_create_course_materials.sql -f backend/app/modules/courses/migrations/003_student_material_access.sql -f docs/team2/089_course_topics.sql
+          psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.users (id uuid primary key, "fullName" text, role text, email text);
+          grant select on public.users to authenticated;
+          grant all on public.users, public.courses, public.course_enrollments, public.course_topics to service_role;
+          notify pgrst, 'reload schema';
+          SQL
+      - name: Actual upload, student UI, RLS and course regression E2E
+        if: always() && steps.supabase.outcome == 'success'
+        run: |
+          set -euo pipefail
+          export ANON_KEY="$(jq -er .ANON_KEY "$RUNNER_TEMP/local.json")"
+          export SERVICE_ROLE_KEY="$(jq -er .SERVICE_ROLE_KEY "$RUNNER_TEMP/local.json")"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export SUPABASE_URL="http://$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}'):54321"
+          docker compose up -d
+          python -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright httpx python-docx python-pptx
+          playwright install --with-deps chromium
+          curl -fsS --retry 15 --retry-connrefused http://localhost:8000/health
+          curl -fsS --retry 15 --retry-connrefused http://localhost:5173/ > /dev/null
+          python backend/tests/check_materials_stack.py
+          python backend/tests/e2e_course_creation.py
+          python backend/tests/check_topics_stack.py
+

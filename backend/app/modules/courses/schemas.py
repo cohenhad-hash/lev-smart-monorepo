@@ -160,3 +160,14 @@ class CourseMaterial(BaseModel):
     description: str | None = None
     topic_id: UUID | None = None
     file_url: str | None = None
+
+
+class MaterialSummary(BaseModel):
+    id: UUID
+    title: str
+    original_filename: str
+    folder_id: UUID | None
+    mime_type: str
+    size_bytes: int = Field(ge=0)
+    created_at: datetime
+
