@@ -41,8 +41,9 @@ class AuthTwoFactorTokenGateTests(unittest.TestCase):
             calls.append("verify")
             return self.user
 
-        def create_token(user_id):
+        def create_token(user_id, *, mfa_verified=False):
             calls.append("create_token")
+            self.assertTrue(mfa_verified)
             return "signed-access-token"
 
         with patch(

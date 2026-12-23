@@ -31,7 +31,11 @@ class AuthRoleSecurityTests(unittest.TestCase):
     def _admin_lookup(self):
         return patch(
             "app.modules.auth.repository.get_user_by_id",
-            return_value={"id": ADMIN_ID, "role": "admin"},
+            return_value={
+                "id": ADMIN_ID,
+                "role": "admin",
+                "twoFactorEnabled": False,
+            },
         )
 
     def test_role_change_without_token_returns_401(self):
@@ -55,7 +59,11 @@ class AuthRoleSecurityTests(unittest.TestCase):
     def test_non_admin_cannot_change_role(self):
         with patch(
             "app.modules.auth.repository.get_user_by_id",
-            return_value={"id": ADMIN_ID, "role": "user"},
+            return_value={
+                "id": ADMIN_ID,
+                "role": "user",
+                "twoFactorEnabled": False,
+            },
         ), patch("app.auth.routes.assign_user_role") as update_role:
             response = self.client.patch(
                 "/auth/role",
