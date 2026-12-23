@@ -73,7 +73,7 @@ async def authenticate_credentials_in_db(email: str, password: str) -> dict[str,
     return {
         "id": user_id,
         "email": user_email,
-        "twoFactorEnabled": bool(user_row.get("twoFactorEnabled", False)),
+        "twoFactorEnabled": user_row.get("twoFactorEnabled"),
     }
 
 
