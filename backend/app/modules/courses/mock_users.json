@@ -1,0 +1,46 @@
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "email": "user.demo@moodle-app.local",
+    "fullName": "נועה כהן",
+    "role": "user",
+    "isLocked": false,
+    "twoFactorEnabled": false,
+    "createdAt": "2026-11-25T08:00:00Z"
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000002",
+    "email": "student.demo@moodle-app.local",
+    "fullName": "דניאל לוי",
+    "role": "student",
+    "isLocked": false,
+    "twoFactorEnabled": true,
+    "createdAt": "2026-11-25T08:05:00Z",
+    "enrolledCourseIds": [
+      "10000000-0000-0000-0000-000000000001",
+      "10000000-0000-0000-0000-000000000002"
+    ]
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000003",
+    "email": "lecturer.demo@moodle-app.local",
+    "fullName": "ד\"ר רון אברהמי",
+    "role": "lecturer",
+    "isLocked": false,
+    "twoFactorEnabled": true,
+    "createdAt": "2026-11-25T08:10:00Z",
+    "taughtCourseIds": [
+      "10000000-0000-0000-0000-000000000001",
+      "10000000-0000-0000-0000-000000000002"
+    ]
+  },
+  {
+    "id": "00000000-0000-0000-0000-000000000004",
+    "email": "admin.demo@moodle-app.local",
+    "fullName": "מיכל שפירא",
+    "role": "admin",
+    "isLocked": false,
+    "twoFactorEnabled": true,
+    "createdAt": "2026-11-25T08:15:00Z"
+  }
+]
