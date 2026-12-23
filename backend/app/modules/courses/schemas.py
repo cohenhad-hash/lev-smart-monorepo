@@ -151,3 +151,12 @@ class CourseTopic(BaseModel):
     id: UUID
     course_id: UUID
     name: str
+
+
+class CourseMaterial(BaseModel):
+    id: UUID
+    course_id: UUID
+    title: str
+    description: str | None = None
+    topic_id: UUID | None = None
+    file_url: str | None = None

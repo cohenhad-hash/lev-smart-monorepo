@@ -386,3 +386,45 @@ def list_topics(client: Client, course_id: UUID) -> list[dict]:
         .execute()
         .data
     )
+
+
+def get_material_for_edit(client: Client, course_id: UUID, material_id: UUID) -> dict | None:
+    result = (
+        client.table("course_materials")
+        .select("id, course_id, title, description, topic_id, file_path, file_url")
+        .eq("id", str(material_id))
+        .eq("course_id", str(course_id))
+        .limit(1)
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def update_material_record(
+    client: Client,
+    course_id: UUID,
+    material_id: UUID,
+    changes: dict,
+) -> dict | None:
+    result = (
+        client.table("course_materials")
+        .update(changes)
+        .eq("id", str(material_id))
+        .eq("course_id", str(course_id))
+        .select("id, course_id, title, description, topic_id, file_url")
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
+def delete_material_record(client: Client, course_id: UUID, material_id: UUID) -> bool:
+    # We fetch first in service to know file_path; here we just delete the row.
+    result = (
+        client.table("course_materials")
+        .delete()
+        .eq("id", str(material_id))
+        .eq("course_id", str(course_id))
+        .execute()
+    )
+    # If the row did not exist, the service will already have raised 404 on fetch.
+    return True

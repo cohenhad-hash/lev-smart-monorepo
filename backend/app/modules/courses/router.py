@@ -41,6 +41,7 @@ from .schemas import (
     EnrollStudentRequest,
     TopicCreate,
     UpdateCourseRequest,
+    CourseMaterial,
 )
 from .service import (
     CourseNotEditableError,
@@ -66,6 +67,9 @@ from .service import (
     StudentNotFoundError,
     update_course_status,
     update_editable_course,
+    update_material,
+    delete_material,
+    MaterialUnavailableError,
     upload_course_material,
 )
 
@@ -105,7 +109,7 @@ def handle_course_errors(failure_detail: str):
         raise HTTPException(
             status_code=503, detail="שירות הקורסים אינו מוגדר."
         ) from exc
-    except (CourseNotEditableError, CourseUnavailableError, StudentNotFoundError) as exc:
+    except (CourseNotEditableError, CourseUnavailableError, StudentNotFoundError, MaterialUnavailableError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except EnrollmentPermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -350,16 +354,3 @@ async def upload_course_material_route(
 def create_topic_route(
     course_id: UUID,
     request: TopicCreate,
-    token: str = Depends(require_access_token),
-):
-    with handle_course_errors("שמירת הנושא נכשלה."):
-        return create_topic(token, course_id, request)
-
-
-@router.get("/{course_id}/topics", response_model=list[CourseTopic])
-def topics_route(
-    course_id: UUID,
-    token: str = Depends(require_access_token),
-):
-    with handle_course_errors("טעינת הנושאים נכשלה."):
-        return get_topics(token, course_id)
