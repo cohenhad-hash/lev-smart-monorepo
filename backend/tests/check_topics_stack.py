@@ -46,8 +46,24 @@ def run(browser):
         assert httpx.get(API + path, headers=auth).json() == []
         assert httpx.post(API + path, headers=auth, json={"name": "  "}).status_code == 422
         assert httpx.post(API + path, headers=viewer, json={"name": "X"}).status_code == 403
-        assert httpx.get(API + path, headers={"Authorization": f"Bearer {outsider}"}).status_code == 403
-        assert httpx.get(API + f"/api/courses/{other}/topics", headers=viewer).status_code == 403
+        # Course RLS conceals non-enrolled courses from the authenticated
+        # client. The service therefore cannot distinguish an existing hidden
+        # course from a nonexistent one, and deliberately returns 404.
+        # A visible course with insufficient write permissions still returns 403.
+        hidden = httpx.get(API + path, headers={"Authorization": f"Bearer {outsider}"})
+        missing = httpx.get(API + f"/api/courses/{uuid4()}/topics",
+                            headers={"Authorization": f"Bearer {outsider}"})
+        unrelated = httpx.get(API + f"/api/courses/{other}/topics", headers=viewer)
+        assert hidden.status_code == missing.status_code == unrelated.status_code == 404, (
+            hidden.status_code, missing.status_code, unrelated.status_code
+        )
+        assert hidden.json() == missing.json() == unrelated.json()
+        # Verify direct database concealment as well, rather than accepting an
+        # arbitrary API denial response.
+        direct_outsider = {"apikey": os.environ["ANON_KEY"], "Authorization": f"Bearer {outsider}"}
+        visible = db.get("courses", headers=direct_outsider, params={"course_id": f"eq.{course}"})
+        assert visible.status_code == 200 and visible.json() == []
+        print("PASS: topic authorization, invisible courses and missing courses are indistinguishable", flush=True)
 
         os.environ.update(TEST_COURSE_ID=course, TEST_OWNER_TOKEN=instructor,
                           TEST_STUDENT_TOKEN=learner)
