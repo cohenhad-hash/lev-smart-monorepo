@@ -7,6 +7,9 @@ import AIWorkspace from "../features/ai-assistant/pages/AIWorkspace.jsx";
 import ChatPage from "../features/ai-assistant/pages/ChatPage.jsx";
 import StudentDashboardPage from "../features/dashboards/pages/StudentDashboardPage.jsx";
 import EvaluationPage from "../features/ai-assistant/pages/EvaluationPage.jsx";
+import LoginPage from "../features/auth/pages/LoginPage.jsx";
+import OtpVerifyPage from "../features/auth/pages/OtpVerifyPage.jsx";
+import RegisterPage from "../features/auth/pages/RegisterPage.jsx";
 import StudentPicker from "../features/courses/components/StudentPicker.jsx";
 import MyCoursesPage from "../features/courses/pages/MyCoursesPage.jsx";
 import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
@@ -20,6 +23,9 @@ export default function App({ accessToken }) {
       <AppLayout>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/verify-otp" element={<OtpVerifyPage />} />
+          <Route path="/register" element={<RegisterPage />} />
           <Route path="/student-dashboard" element={<StudentDashboardPage />} />
 
           <Route
