@@ -1,0 +1,15 @@
+{
+  "course_id": "4c95ce8a-8d01-4b6f-9f63-3ef9ab1d9e22",
+  "course_code": "CS101",
+  "title": "מבוא להנדסת תוכנה",
+  "description": "תיאור הקורס והדרישות",
+  "semester": "תשפ\"ז א'",
+  "lecturer_id": "00000000-0000-0000-0000-000000000003",
+  "ta_ids": [
+    "f85bdb1b-325d-44dd-af43-836a2b513137",
+    "7e101331-c3b0-4b98-8332-65a34ef8a64d"
+  ],
+  "syllabus_url": "https://supabase-storage-url/syllabus.pdf",
+  "created_at": "2026-11-25T10:00:00Z",
+  "status": "draft"
+}
