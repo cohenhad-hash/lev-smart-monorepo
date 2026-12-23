@@ -32,11 +32,11 @@ jobs:
           "$cli" init
           "$cli" start -x studio,storage-api,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
           "$cli" status -o json > "$RUNNER_TEMP/local.json"
-          psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 -f docs/team2/team2_schema.sql -f docs/team2/089_course_topics.sql
+          psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 -f backend/app/modules/courses/migrations/001_create_courses.sql -f backend/app/modules/courses/migrations/002_create_course_materials.sql -f docs/team2/089_course_topics.sql
           # Test-only profile fixture, never applied to a shared project.
           psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 <<'SQL'
           create table public.users (id uuid primary key, "fullName" text, role text, email text);
-          grant select on public.users, public.courses, public.course_enrollments to authenticated;
+          grant select on public.users to authenticated;
           grant all on public.users, public.courses, public.course_enrollments, public.course_topics to service_role;
           notify pgrst, 'reload schema';
           SQL
@@ -57,3 +57,4 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused http://localhost:5173/ > /dev/null
           python backend/tests/e2e_course_creation.py
           python backend/tests/check_topics_stack.py
+

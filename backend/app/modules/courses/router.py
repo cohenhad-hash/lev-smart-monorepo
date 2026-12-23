@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from contextlib import contextmanager
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import (
@@ -19,6 +20,8 @@ from postgrest.exceptions import APIError
 from supabase_auth.errors import AuthApiError
 from starlette.concurrency import run_in_threadpool
 
+from .material_storage import InvalidObject, StorageUnavailable, private_file
+from .materials import MaterialMissing, NotEnrolled, student_materials
 from .repository import (
     CourseFolderNotFoundError,
     CourseMaterialPermissionError,
@@ -42,8 +45,10 @@ from .schemas import (
     TopicCreate,
     UpdateCourseRequest,
     CourseMaterial,
+    MaterialSummary,
 )
 from .service import (
+    get_authenticated_client,
     CourseNotEditableError,
     CoursePersistenceNotConfigured,
     EnrollmentAuthenticationError,
@@ -354,3 +359,90 @@ async def upload_course_material_route(
 def create_topic_route(
     course_id: UUID,
     request: TopicCreate,
+    token: str = Depends(require_access_token),
+):
+    with handle_course_errors("שמירת הנושא נכשלה."):
+        return create_topic(token, course_id, request)
+
+
+@router.get("/{course_id}/topics", response_model=list[CourseTopic])
+def topics_route(
+    course_id: UUID,
+    token: str = Depends(require_access_token),
+):
+    with handle_course_errors("טעינת הנושאים נכשלה."):
+        return get_topics(token, course_id)
+
+
+def load_materials(token: str, course_id: UUID, material_id: UUID | None = None, *, file_only=False, folders=False):
+    with handle_course_errors("Could not load course materials."):
+        client, user_id = get_authenticated_client(token)
+        try:
+            return student_materials(client, user_id, course_id, material_id, file_only=file_only, folders=folders)
+        except NotEnrolled as exc:
+            raise HTTPException(403, "Access to this course is restricted.") from exc
+        except MaterialMissing as exc:
+            raise HTTPException(404, "Material not found.") from exc
+
+
+@router.get("/{course_id}/materials", response_model=list[MaterialSummary])
+def materials_route(course_id: UUID, token: str = Depends(require_access_token)):
+    return load_materials(token, course_id)
+
+
+@router.get("/{course_id}/materials/folders", response_model=list[CourseTopic])
+def folders_route(course_id: UUID, token: str = Depends(require_access_token)):
+    return load_materials(token, course_id, folders=True)
+
+
+@router.get("/{course_id}/materials/{material_id}", response_model=MaterialSummary)
+def material_route(course_id: UUID, material_id: UUID, token: str = Depends(require_access_token)):
+    return load_materials(token, course_id, material_id)
+
+
+@router.get("/{course_id}/materials/{material_id}/file", response_class=Response)
+def material_file(course_id: UUID, material_id: UUID, download: bool = False,
+                  token: str = Depends(require_access_token)):
+    row = load_materials(token, course_id, material_id, file_only=True)
+    try:
+        name, mime, data = private_file(row, course_id, token)
+    except InvalidObject as exc:
+        raise HTTPException(404, "Material not found.") from exc
+    except (StorageUnavailable, RequestError) as exc:
+        raise HTTPException(503, "Storage unavailable.") from exc
+    if not download and not mime:
+        raise HTTPException(415, "Download this file to open it.")
+    mode = "attachment" if download else "inline"
+    return Response(data, media_type=mime or "application/octet-stream", headers={
+        "Content-Disposition": f"{mode}; filename*=UTF-8''{quote(name)}",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+    })
+
+
+@router.put("/{course_id}/materials/{material_id}", response_model=CourseMaterial)
+async def update_material_route(
+    course_id: UUID, material_id: UUID,
+    title: str | None = Form(None), description: str | None = Form(None),
+    topic_id: UUID | None = Form(None), file: UploadFile | None = File(None),
+    access_token: str = Depends(require_access_token),
+):
+    content = None
+    if file is not None:
+        data = await file.read(MAX_COURSE_MATERIAL_SIZE_BYTES + 1)
+        if len(data) > MAX_COURSE_MATERIAL_SIZE_BYTES:
+            raise HTTPException(413, "File is too large.")
+        content = (data, file.content_type, file.filename)
+    changes = {"title": title, "description": description,
+               "topic_id": str(topic_id) if topic_id is not None else None}
+    with handle_course_errors("עדכון חומר הלימוד נכשל."):
+        return await run_in_threadpool(update_material, access_token, course_id, material_id, changes, content)
+
+
+@router.delete("/{course_id}/materials/{material_id}", status_code=204)
+def delete_material_route(course_id: UUID, material_id: UUID, access_token: str = Depends(require_access_token)):
+    with handle_course_errors("מחיקת חומר הלימוד נכשלה."):
+        delete_material(access_token, course_id, material_id)
+    return Response(status_code=204)
+
