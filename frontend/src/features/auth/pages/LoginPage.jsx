@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { loginUser } from "../services/authService.js";
 import "./LoginPage.css";
 
@@ -50,7 +50,6 @@ export default function LoginPage() {
   return (
     <div className="page login-page">
       <section className="login-card" aria-labelledby="login-title">
-        <Link to="/" className="login-back-link">← חזרה לדף הבית</Link>
         <div className="login-icon" aria-hidden="true">ל</div>
         <span className="login-eyebrow">LEV SMART</span>
         <h1 id="login-title">שמחים לראות אותך שוב</h1>

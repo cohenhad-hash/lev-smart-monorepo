@@ -1,5 +1,12 @@
 import React from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import {
+  BrowserRouter,
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 
 import AppLayout from "../shared/components/layout/AppLayout.jsx";
 import HomePage from "../features/home/pages/HomePage.jsx";
@@ -16,50 +23,73 @@ import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
 import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
+import { getAccessToken } from "../features/auth/services/authService.js";
+import { getProtectedRouteRedirect } from "../features/auth/services/authRoutePolicy.js";
 
-export default function App({ accessToken }) {
+export default function App() {
   return (
     <BrowserRouter>
       <AppLayout>
-        <Routes>
-          <Route path="/" element={<HomePage accessToken={accessToken} />} />
-          <Route path="/" element={<HomePage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/verify-otp" element={<OtpVerifyPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/student-dashboard" element={<StudentDashboardPage />} />
-
-          <Route
-            path="/courses/student-picker"
-            element={<StudentPicker accessToken={accessToken} />}
-          />
-          <Route
-            path="/courses/mine"
-            element={<MyCoursesPage accessToken={accessToken} />}
-          />
-          <Route
-            path="/courses/edit-demo"
-            element={<EditCoursePage />}
-          />
-          <Route
-            path="/courses/:courseId/edit"
-            element={<EditCoursePage accessToken={accessToken} />}
-          />
-
-          <Route path="/ai" element={<AIWorkspace />}>
-            <Route index element={<Navigate to="chat" replace />} />
-            <Route path="chat" element={<ChatPage />} />
-            <Route path="evaluate" element={<EvaluationPage />} />
-            <Route path="explain" element={<ExplanationPage />} />
-            <Route path="pre-evaluate" element={<PreEvaluationPage accessToken={accessToken} />} />
-          </Route>
-
-          <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
-          <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
-          <Route path="/courses/create" element={<CreateCoursePage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <AppRoutes />
       </AppLayout>
     </BrowserRouter>
+  );
+}
+
+function AppRoutes() {
+  const location = useLocation();
+  const accessToken = getAccessToken();
+
+  return (
+    <Routes location={location}>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/verify-otp" element={<OtpVerifyPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route element={<RequireAuth accessToken={accessToken} />}>
+        <Route path="/" element={<HomePage accessToken={accessToken} />} />
+        <Route path="/student-dashboard" element={<StudentDashboardPage />} />
+
+        <Route
+          path="/courses/student-picker"
+          element={<StudentPicker accessToken={accessToken} />}
+        />
+        <Route
+          path="/courses/mine"
+          element={<MyCoursesPage accessToken={accessToken} />}
+        />
+        <Route path="/courses/edit-demo" element={<EditCoursePage />} />
+        <Route
+          path="/courses/:courseId/edit"
+          element={<EditCoursePage accessToken={accessToken} />}
+        />
+
+        <Route path="/ai" element={<AIWorkspace />}>
+          <Route index element={<Navigate to="chat" replace />} />
+          <Route path="chat" element={<ChatPage />} />
+          <Route path="evaluate" element={<EvaluationPage />} />
+          <Route path="explain" element={<ExplanationPage />} />
+          <Route
+            path="pre-evaluate"
+            element={<PreEvaluationPage accessToken={accessToken} />}
+          />
+        </Route>
+
+        <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
+        <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
+        <Route path="/courses/create" element={<CreateCoursePage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+function RequireAuth({ accessToken }) {
+  const location = useLocation();
+  const redirect = getProtectedRouteRedirect(accessToken);
+
+  return redirect ? (
+    <Navigate to={redirect} replace state={{ from: location }} />
+  ) : (
+    <Outlet />
   );
 }

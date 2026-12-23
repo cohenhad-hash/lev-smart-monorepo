@@ -1,6 +1,10 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const AUTH_TOKEN_KEY = "lev_smart_access_token";
 
+export function getAccessToken() {
+  return sessionStorage.getItem(AUTH_TOKEN_KEY);
+}
+
 function storeAccessToken(data, required) {
   if (typeof data?.accessToken === "string" && data.accessToken) {
     sessionStorage.setItem(AUTH_TOKEN_KEY, data.accessToken);
