@@ -24,12 +24,18 @@ jobs:
           docker compose run --rm --no-deps frontend sh -c 'node --test tests/*.test.js'
           docker compose run --rm --no-deps frontend npx vite build
       - name: Start disposable Supabase and apply actual course migrations
+        id: supabase
         if: always()
         run: |
+          set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/tools" supabase@2.39.2
           cli="$RUNNER_TEMP/tools/node_modules/.bin/supabase"
           "$cli" init
-          "$cli" start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
+          # Use the official GHCR mirror first rather than ECR's rate-limited endpoint.
+          excluded=studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
+          if ! SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io "$cli" start -x "$excluded"; then
+            SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io "$cli" start -x "$excluded"
+          fi
           "$cli" status -o json > "$RUNNER_TEMP/local.json"
           psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 -f backend/app/modules/courses/migrations/001_create_courses.sql -f backend/app/modules/courses/migrations/002_create_course_materials.sql -f backend/app/modules/courses/migrations/003_student_material_access.sql -f docs/team2/089_course_topics.sql
           psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 <<'SQL'
@@ -39,8 +45,9 @@ jobs:
           notify pgrst, 'reload schema';
           SQL
       - name: Actual upload, student UI, RLS and course regression E2E
-        if: always()
+        if: always() && steps.supabase.outcome == 'success'
         run: |
+          set -euo pipefail
           export ANON_KEY="$(jq -er .ANON_KEY "$RUNNER_TEMP/local.json")"
           export SERVICE_ROLE_KEY="$(jq -er .SERVICE_ROLE_KEY "$RUNNER_TEMP/local.json")"
           echo "::add-mask::$ANON_KEY"
