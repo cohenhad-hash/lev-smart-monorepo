@@ -1,4 +1,6 @@
-from supabase import Client
+import os
+
+from supabase import Client, create_client
 
 from .feedback_schemas import FeedbackPoint, StructuredFeedback
 
@@ -8,6 +10,14 @@ TABLE_NAME = "feedback_points"
 class FeedbackStorageError(RuntimeError):
     pass
 
+
+
+def get_feedback_client() -> Client:
+    supabase_url = os.getenv("SUPABASE_URL")
+    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    if not supabase_url or not service_key:
+        raise FeedbackStorageError("Supabase configuration is missing.")
+    return create_client(supabase_url, service_key)
 
 def save_feedback_points(
     client: Client,
