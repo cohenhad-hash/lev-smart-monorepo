@@ -1,7 +1,21 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, HttpUrl, field_validator
+
+
+class Course(BaseModel):
+    course_id: UUID
+    course_code: str
+    title: str
+    description: str
+    semester: str
+    lecturer_id: UUID
+    ta_ids: list[UUID]
+    syllabus_url: str
+    created_at: datetime
+    status: Literal["draft", "published"] = "draft"
 
 
 class EnrollStudentRequest(BaseModel):
@@ -10,7 +24,7 @@ class EnrollStudentRequest(BaseModel):
 
 
 class CourseSummary(BaseModel):
-    id: UUID
+    id: UUID = Field(validation_alias=AliasChoices("course_id", "id"))
     course_code: str
     title: str
 
@@ -42,11 +56,13 @@ class UpdateCourseRequest(BaseModel):
 
 
 class CourseCreateRequest(BaseModel):
-    course_code: str = Field(..., min_length=1, max_length=20)
-    title: str = Field(..., min_length=1, max_length=255)
-    description: str = Field(..., min_length=1, max_length=2000)
-    semester: str = Field(..., min_length=1, max_length=50)
-    lecturer_id: str = Field(..., min_length=1)
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    course_code: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=255)
+    description: str = Field(min_length=1, max_length=2000)
+    semester: str = Field(min_length=1, max_length=50)
+    lecturer_id: str = Field(min_length=1)
     ta_ids: list[str] = Field(default_factory=list)
     syllabus_url: str | None = ""
 
@@ -59,17 +75,17 @@ class CourseCreateRequest(BaseModel):
 
     @field_validator("course_code", "title", "description", "semester", "lecturer_id", mode="before")
     @classmethod
-    def not_blank(cls, v: str):
-        if isinstance(v, str):
-            s = v.strip()
-            if s == "":
-                raise ValueError("must not be blank")
-            return s
-        raise ValueError("must be a string")
+    def not_blank(cls, value: str):
+        if isinstance(value, str):
+            stripped = value.strip()
+            if stripped:
+                return stripped
+        raise ValueError("must be a non-empty string")
 
 
 class CourseResponse(BaseModel):
     id: str
+    course_id: str | None = None
     course_code: str
     title: str
     description: str
@@ -78,6 +94,52 @@ class CourseResponse(BaseModel):
     ta_ids: list[str] = Field(default_factory=list)
     syllabus_url: str | None = ""
     created_at: datetime
+    status: Literal["draft", "published"] = "draft"
+
+
+class CourseStatusUpdateRequest(BaseModel):
+    user_id: UUID
+    status: Literal["draft", "published"]
+
+
+class CourseDraftCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    user_id: UUID
+    course_code: str = Field(min_length=1, max_length=20)
+    title: str = Field(min_length=1, max_length=255)
+    description: str = Field(min_length=1, max_length=2000)
+    semester: str = Field(min_length=1, max_length=50)
+    syllabus_url: str = ""
+    lecturer_id: UUID | None = None
+    ta_ids: list[UUID] = Field(default_factory=list)
+
+
+class CourseViewer(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: UUID
+    role: Literal["student", "lecturer", "admin"]
+    taught_course_ids: list[UUID] = Field(default_factory=list, alias="taughtCourseIds")
+
+
+class CourseListResponse(BaseModel):
+    user: CourseViewer
+    courses: list[Course]
+
+
+class CourseMaterialResponse(BaseModel):
+    id: UUID
+    course_id: UUID
+    folder_id: UUID | None
+    title: str
+    original_filename: str
+    storage_path: str
+    mime_type: str
+    size_bytes: int
+    uploaded_by: UUID
+    created_at: datetime
+    updated_at: datetime
 
 
 class TopicCreate(BaseModel):

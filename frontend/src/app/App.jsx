@@ -22,6 +22,7 @@ export default function App({ accessToken }) {
     <BrowserRouter>
       <AppLayout>
         <Routes>
+          <Route path="/" element={<HomePage accessToken={accessToken} />} />
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
