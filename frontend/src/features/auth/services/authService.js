@@ -70,7 +70,15 @@ export async function verifyOtpCode({ email, code }) {
 
   if (!response.ok) {
     if (response.status === 401) {
-      throw new Error("קוד האימות שגוי או שפג תוקפו. נסו שוב.");
+      const detail = await parseErrorMessage(response, "");
+      const messages = {
+        "Invalid 2FA code": "הקוד שגוי. בדקו אותו ונסו שוב.",
+        "2FA code expired": "הקוד פג תוקף. התחברו מחדש כדי לקבל קוד חדש.",
+        "No pending 2FA code found": "לא נמצאה בקשת אימות פעילה. התחברו מחדש.",
+      };
+      throw new Error(
+        messages[detail] || "לא ניתן לאמת את הקוד. נסו להתחבר מחדש."
+      );
     }
     const message = await parseErrorMessage(
       response,
