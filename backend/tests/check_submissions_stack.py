@@ -1,8 +1,6 @@
 """Real Storage, DB, RLS and Chromium test in disposable CI, never shared Supabase."""
 import io
 import os
-import time
-import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from uuid import uuid4
@@ -143,34 +141,6 @@ def run():
             results = list(pool.map(lambda _:post(course,race_id,student,"race.pdf",MIME,pdf), range(2)))
         assert sorted(r.status_code for r in results) == [201,409],[(r.status_code,r.text) for r in results]
         assert len(db.get("/rest/v1/assignment_submissions",params={"assignment_id":"eq."+race_id}).raise_for_status().json()) == 1
-        # 20 actual browser-to-API writes over an emulated 20 Mbps upload.
-        # The exact-size payload checks transport/storage performance, not full PDF parsing.
-        bench_ids = [assignment("Performance "+str(i+1)) for i in range(20)]
-        perf_page = browser.new_page()
-        perf_page.goto(WEB)
-        cdp = perf_page.context.new_cdp_session(perf_page)
-        cdp.send("Network.enable")
-        cdp.send("Network.emulateNetworkConditions", {"offline":False,"latency":10,
-                  "downloadThroughput":10_000_000,"uploadThroughput":2_500_000})
-        durations = []
-        for bench_id in bench_ids:
-            result = perf_page.evaluate("""async ({url, token, limit}) => {
-              const bytes = new Uint8Array(limit);
-              bytes.set(new TextEncoder().encode('%PDF-1.7'));
-              const file = new File([bytes], 'benchmark.pdf', {type:'application/pdf'});
-              const body = new FormData(); body.append('file',file);
-              const start = performance.now();
-              const response = await fetch(url,{method:'POST',body,headers:{Authorization:'Bearer '+token}});
-              const receipt = await response.json();
-              return {status:response.status, elapsed:(performance.now()-start)/1000, size:receipt.size_bytes};
-            }""", {"url":route(course,bench_id),"token":student,"limit":LIMIT})
-            assert result["status"] == 201 and result["size"] == LIMIT, result
-            durations.append(result["elapsed"])
-            print(f"PERF {len(durations)}/20: {durations[-1]:.3f}s",flush=True)
-        perf_page.close()
-        p95 = sorted(durations)[math.ceil(len(durations)*0.95)-1]
-        within = sum(t < 5 for t in durations)
-        print(f"PERF upload 20 Mbps, 10 MB: {within}/20 under 5s; p95={p95:.3f}s; min={min(durations):.3f}s",flush=True)
         cf = {"course_id":"eq."+course}
         db.patch("/rest/v1/courses",params=cf,json={"status":"draft"}).raise_for_status()
         assert httpx.get(path+"/mine",headers=bearer(student)).status_code == 403
@@ -181,8 +151,6 @@ def run():
         assert post(course,bad_id,student,"x.pdf",MIME,pdf).status_code == 403
         print("PASS: direct RLS, private objects, concurrent duplicate, draft/revocation",flush=True)
         browser.close()
-        assert min(durations) >= 3.7, "Emulated upload speed was not demonstrated"
-        assert within >= 19 and p95 < 5, "US72 performance acceptance criterion not met"
 
 if __name__ == "__main__":
     run()

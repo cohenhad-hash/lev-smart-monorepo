@@ -24,6 +24,8 @@ jobs:
           docker compose run --rm --no-deps frontend sh -c 'node --test tests/*.test.js'
           docker compose run --rm --no-deps frontend npx vite build
       - name: Isolated Supabase plus Hadas contract fixture
+        id: supabase
+        timeout-minutes: 9
         if: always()
         run: |
           npm install --prefix "$RUNNER_TEMP/tools" supabase@2.39.2
@@ -41,8 +43,10 @@ jobs:
           grant all on public.users, public.courses, public.course_enrollments, public.course_topics to service_role;
           notify pgrst, 'reload schema';
           SQL
-      - name: Browser upload, RLS, storage, performance and regression
-        if: always()
+      - name: Start isolated Compose stack and install browser
+        id: browser
+        timeout-minutes: 7
+        if: always() && steps.supabase.outcome == 'success'
         run: |
           export ANON_KEY="$(jq -er .ANON_KEY "$RUNNER_TEMP/local.json")"
           export SERVICE_ROLE_KEY="$(jq -er .SERVICE_ROLE_KEY "$RUNNER_TEMP/local.json")"
@@ -51,6 +55,8 @@ jobs:
           export SUPABASE_ANON_KEY="$ANON_KEY"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           export SUPABASE_URL="http://$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}'):54321"
+          echo "ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
+          echo "SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/us72-compose.yml" <<'YAML'
           services:
             backend:
@@ -60,14 +66,30 @@ jobs:
           python -m venv "$RUNNER_TEMP/browser"
           source "$RUNNER_TEMP/browser/bin/activate"
           pip install playwright httpx python-docx python-pptx
-          playwright install --with-deps chromium
-          curl -fsS --retry 15 --retry-connrefused http://localhost:8000/health
-          curl -fsS --retry 15 --retry-connrefused http://localhost:5173/ > /dev/null
+          timeout 300s playwright install --with-deps chromium
+          curl -fsS --max-time 5 --retry 15 --retry-connrefused http://localhost:8000/health
+          curl -fsS --max-time 5 --retry 15 --retry-connrefused http://localhost:5173/ > /dev/null
+      - name: Student upload, private storage and RLS E2E
+        if: always() && steps.browser.outcome == 'success'
+        timeout-minutes: 4
+        run: |
+          source "$RUNNER_TEMP/browser/bin/activate"
+          timeout --kill-after=10s 180s python -u backend/tests/check_submissions_stack.py
+      - name: 10 MB upload performance at 20 Mbps
+        if: always() && steps.browser.outcome == 'success'
+        timeout-minutes: 5
+        run: |
+          source "$RUNNER_TEMP/browser/bin/activate"
+          timeout --kill-after=10s 240s python -u backend/tests/check_submission_performance.py
+      - name: Prior sprint regression E2E
+        if: always() && steps.browser.outcome == 'success'
+        timeout-minutes: 6
+        run: |
+          source "$RUNNER_TEMP/browser/bin/activate"
           failed=0
-          python backend/tests/check_submissions_stack.py || failed=1
-          python backend/tests/check_materials_stack.py || failed=1
-          python backend/tests/e2e_course_creation.py || failed=1
-          python backend/tests/check_topics_stack.py || failed=1
+          timeout --kill-after=10s 100s python -u backend/tests/check_materials_stack.py || failed=1
+          timeout --kill-after=10s 100s python -u backend/tests/e2e_course_creation.py || failed=1
+          timeout --kill-after=10s 100s python -u backend/tests/check_topics_stack.py || failed=1
           exit "$failed"
       - name: Compose diagnostics
         if: failure()
