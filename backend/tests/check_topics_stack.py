@@ -32,8 +32,8 @@ def run(browser):
     headers = {"apikey": admin, "Authorization": f"Bearer {admin}"}
     with httpx.Client(base_url=LOCAL + "/rest/v1/", headers=headers) as db:
         db.post("courses", json=[
-            dict(id=course, course_code="DB", title="מסדי נתונים", lecturer_id=owner),
-            dict(id=other, course_code="OS", title="מערכות הפעלה", lecturer_id=owner),
+            dict(course_id=course, course_code="DB", title="מסדי נתונים", lecturer_id=owner, status="published", description="intro", semester="A", syllabus_url="", created_at="2026-01-01T00:00:00Z"),
+            dict(course_id=other, course_code="OS", title="מערכות הפעלה", lecturer_id=owner, status="published", description="intro", semester="A", syllabus_url="", created_at="2026-01-01T00:00:00Z"),
         ]).raise_for_status()
         db.post("users", json={"id": owner, "fullName": "Demo Lecturer",
                                "email": "teacher@example.com", "role": "lecturer"}).raise_for_status()
@@ -94,3 +94,4 @@ if __name__ == "__main__":
             run(chromium)
         finally:
             chromium.close()
+

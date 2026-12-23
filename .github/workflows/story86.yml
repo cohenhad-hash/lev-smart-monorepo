@@ -1,93 +1,61 @@
 name: Story 86 student materials
 on:
   push:
-    branches: [Oriya]
-    paths:
-      - '.github/workflows/story86.yml'
-      - 'backend/app/modules/courses/**'
-      - 'backend/tests/*material*.py'
-      - 'frontend/src/features/courses/**'
-      - 'frontend/tests/materials.test.js'
+    branches: [Oriya, 'qa/us86-*']
 permissions:
   contents: read
 jobs:
   courses:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      JWT_SECRET: disposable-ci-only-test-key-not-a-real-secret
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Compose build and course tests
+      - name: Docker Compose build
+        run: docker compose build
+      - name: Full backend tests
+        run: docker compose run --rm --no-deps backend python -m pytest -q -rs
+      - name: Full frontend tests and Vite build
+        if: always()
         run: |
-          docker compose build
-          docker compose run --rm --no-deps backend python -m pytest -q tests/test_material_access.py tests/test_materials.py tests/test_courses_creation.py tests/test_topics.py tests/test_student_courses.py
-          docker compose run --rm --no-deps frontend node --test tests/courses.test.js tests/topics.test.js tests/materials.test.js
+          docker compose run --rm --no-deps frontend sh -c 'node --test tests/*.test.js'
           docker compose run --rm --no-deps frontend npx vite build
-      - name: Start disposable Supabase and apply Team 2 schema
+      - name: Start disposable Supabase and apply actual course migrations
+        if: always()
         run: |
           npm install --prefix "$RUNNER_TEMP/tools" supabase@2.39.2
           cli="$RUNNER_TEMP/tools/node_modules/.bin/supabase"
           "$cli" init
           "$cli" start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
           "$cli" status -o json > "$RUNNER_TEMP/local.json"
-          psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 -f docs/team2/team2_schema.sql -f docs/team2/089_course_topics.sql
-          # Test-only profile fixture, never applied to a shared project.
+          psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 -f backend/app/modules/courses/migrations/001_create_courses.sql -f backend/app/modules/courses/migrations/002_create_course_materials.sql -f backend/app/modules/courses/migrations/003_student_material_access.sql -f docs/team2/089_course_topics.sql
           psql "$(jq -r .DB_URL "$RUNNER_TEMP/local.json")" -v ON_ERROR_STOP=1 <<'SQL'
           create table public.users (id uuid primary key, "fullName" text, role text, email text);
-          grant select on public.users, public.courses, public.course_enrollments to authenticated;
+          grant select on public.users to authenticated;
           grant all on public.users, public.courses, public.course_enrollments, public.course_topics to service_role;
-          -- Disposable test stack only. No link to the shared database.
-          alter table public.courses add column status text not null default 'draft';
-          create table public.course_folders(id uuid primary key, course_id uuid references courses(id), name text);
-          grant select on public.course_folders to authenticated;
-          grant all on public.course_folders to service_role;
-          alter table public.course_materials rename column file_url to storage_path;
-          alter table public.course_materials rename column uploaded_at to created_at;
-          alter table public.course_materials add column folder_id uuid references course_folders(id),
-            add column original_filename text not null, add column mime_type text not null,
-            add column size_bytes bigint not null, add column updated_at timestamptz default now(),
-            add unique(storage_path);
-          alter table public.course_folders enable row level security;
-          create policy test_folder_access on public.course_folders for select to authenticated using
-            (exists (select from public.course_enrollments e join public.courses c on c.id=e.course_id
-              where e.course_id=course_folders.course_id and e.user_id=auth.uid()
-              and e.role='student' and lower(c.status)='published'));
-          alter table public.course_enrollments enable row level security;
-          revoke insert, update, delete on public.course_enrollments from anon, authenticated;
-          create policy test_own_enrollment on public.course_enrollments for select to authenticated
-            using (user_id=auth.uid());
-          alter table public.course_materials enable row level security;
-          grant select on public.course_materials to authenticated;
-          grant all on public.course_materials to service_role;
-          create policy test_student_materials on public.course_materials for select to authenticated
-            using (exists (select from public.course_enrollments e
-              join public.courses c on c.id=e.course_id
-              where lower(c.status)='published' and e.course_id=course_materials.course_id and e.user_id=auth.uid() and e.role='student'));
-          create policy test_student_files on storage.objects for select to authenticated
-            using (bucket_id='course-materials' and exists (select from public.course_enrollments e
-              join public.course_materials m on m.course_id=e.course_id
-              where e.course_id::text=split_part(objects.name,'/',1) and m.storage_path=objects.name
-              and e.user_id=auth.uid() and e.role='student'));
           notify pgrst, 'reload schema';
           SQL
-      - name: Browser, Swagger, database and permission checks
+      - name: Actual upload, student UI, RLS and course regression E2E
+        if: always()
         run: |
           export ANON_KEY="$(jq -er .ANON_KEY "$RUNNER_TEMP/local.json")"
           export SERVICE_ROLE_KEY="$(jq -er .SERVICE_ROLE_KEY "$RUNNER_TEMP/local.json")"
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           export SUPABASE_URL="http://$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}'):54321"
-          export COURSE_MATERIALS_BUCKET=course-materials
           docker compose up -d
           python -m venv "$RUNNER_TEMP/browser"
           source "$RUNNER_TEMP/browser/bin/activate"
-          pip install playwright httpx
+          pip install playwright httpx python-docx python-pptx
           playwright install --with-deps chromium
-          curl -fsS --retry 10 --retry-connrefused http://localhost:8000/health
-          curl -fsS --retry 10 --retry-connrefused http://localhost:5173/ > /dev/null
+          curl -fsS --retry 15 --retry-connrefused http://localhost:8000/health
+          curl -fsS --retry 15 --retry-connrefused http://localhost:5173/ > /dev/null
           python backend/tests/check_materials_stack.py
-      - name: Full backend suite
-        if: always()
-        run: docker compose run --rm --no-deps backend python -m pytest -q -rs
+          python backend/tests/e2e_course_creation.py
+          python backend/tests/check_topics_stack.py
+

@@ -46,3 +46,4 @@ test("do not render HTML", async t => {
   t.mock.method(globalThis, "fetch", async () => new Response("<p>", {headers:{"Content-Type":"text/html"}}));
   await assert.rejects(getFile("a","user",{id:"f"},false));
 });
+

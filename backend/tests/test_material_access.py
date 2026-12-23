@@ -54,7 +54,7 @@ class AccessTests(TestCase):
         self.user, self.course, self.other, self.file = [str(uuid4()) for _ in range(4)]
         db.executescript("""
             CREATE TABLE course_enrollments(id, course_id, user_id, role);
-            CREATE TABLE courses(id, status);
+            CREATE TABLE courses(course_id, status);
             CREATE TABLE course_materials(id, course_id, title, mime_type, created_at, storage_path,
                                           folder_id, original_filename, size_bytes);
         """)
@@ -87,8 +87,7 @@ class AccessTests(TestCase):
                 student_materials(self.client, self.user, course, file_id, file_only=True)
 
 
-@patch.dict(os.environ, SUPABASE_URL="https://local.invalid", SUPABASE_ANON_KEY="test",
-            COURSE_MATERIALS_BUCKET="private")
+@patch.dict(os.environ, SUPABASE_URL="https://local.invalid", SUPABASE_ANON_KEY="test")
 class StorageTests(TestCase):
     def row(self, key, name="lesson.txt", mime="text/plain"):
         return dict(storage_path=key, original_filename=name, folder_id=None, mime_type=mime)
@@ -118,3 +117,4 @@ class StorageTests(TestCase):
             transport = Mock(return_value=SimpleNamespace(status_code=code))
             with self.assertRaises(InvalidObject if code in (403, 404) else StorageUnavailable):
                 private_file(self.row(f"abc/root/{uuid4()}-a"), "abc", "student", transport=transport)
+

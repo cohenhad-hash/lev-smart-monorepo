@@ -54,3 +54,4 @@ export default function MyCoursesPage({ accessToken }) {
     </section>
   );
 }
+

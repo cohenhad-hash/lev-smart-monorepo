@@ -28,3 +28,4 @@ def student_materials(
     if not rows:
         raise MaterialMissing
     return rows[0]
+

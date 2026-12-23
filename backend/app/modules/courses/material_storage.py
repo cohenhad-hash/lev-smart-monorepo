@@ -19,7 +19,7 @@ PREVIEW = {".pdf": "application/pdf", ".png": "image/png",
 
 def private_file(row, course_id, token, *, transport=None):
     origin = os.getenv("SUPABASE_URL", "").rstrip("/")
-    bucket = os.getenv("COURSE_MATERIALS_BUCKET") or "course-materials"
+    bucket = "course-materials"
     api_key = os.getenv("SUPABASE_ANON_KEY")
     if not origin or not api_key:
         raise StorageUnavailable
@@ -62,3 +62,4 @@ def check_status(response):
         raise InvalidObject
     if response.status_code != 200:
         raise StorageUnavailable
+
