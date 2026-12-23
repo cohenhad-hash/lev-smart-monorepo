@@ -1,0 +1,31 @@
+name: Story 72 independent submission checks
+on:
+  push:
+    branches: ['feature/oriya-us72-sprint3']
+permissions:
+  contents: read
+jobs:
+  independent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Submission validation and proposed transport tests
+        working-directory: frontend
+        run: node --test tests/submissions.test.js
+      - name: Server domain and permission guard tests
+        working-directory: backend
+        run: PYTHONPATH=. python tests/test_submission_validation.py -v
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Compile independent JSX and build existing frontend
+        working-directory: frontend
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; import { transformWithEsbuild } from "vite"; await transformWithEsbuild(fs.readFileSync("src/features/submissions/StudentSubmission.jsx", "utf8"), "StudentSubmission.jsx", { loader:"jsx", jsx:"automatic" });'
+          npx vite build

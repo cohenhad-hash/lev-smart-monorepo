@@ -1,0 +1,19 @@
+.student-submission {
+  margin-block: 16px;
+  padding: 16px;
+  border: 1px solid var(--line, #dce2ed);
+  background: #fff;
+  border-radius: 10px;
+  color: var(--navy, #22324d);
+  max-width: 680px;
+}
+.student-submission h3 { margin: 0 0 12px; }
+.student-submission form, .student-submission label, .submission-receipt { display: grid; gap: 8px; }
+.student-submission label { font-weight: 600; }
+.student-submission input[type="file"] { width: 100%; box-sizing: border-box; min-width: 0; padding: 10px; border: 1px solid var(--line, #dce2ed); border-radius: 8px; }
+.student-submission p { margin: 3px 0 8px; font-size: 13px; }
+.student-submission button { cursor: pointer; min-height: 40px; }
+.student-submission button:disabled { opacity: .6; cursor: not-allowed; }
+.submission-receipt { padding: 12px; border: 1px solid #c9ead8; border-radius: 8px; background: #f1faf5; color: #156b4a; }
+.submission-error { color: #b42318; }
+.student-submission progress { width: 100%; }
