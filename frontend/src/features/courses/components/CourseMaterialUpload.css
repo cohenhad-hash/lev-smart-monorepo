@@ -1,0 +1,99 @@
+.course-material-upload {
+  flex-basis: 100%;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.course-status-control.course-has-material-upload {
+  flex-wrap: wrap;
+}
+
+.course-material-upload h4 {
+  margin: 0 0 12px;
+  color: var(--navy);
+  font-size: 14px;
+}
+
+.course-material-upload-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.4fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.course-material-upload-form label {
+  display: grid;
+  gap: 7px;
+  color: #53617a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.course-material-upload-form input {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: #34425b;
+  font: inherit;
+  font-size: 12px;
+}
+
+.course-material-upload-form input:disabled {
+  background: #f4f6fc;
+  cursor: wait;
+}
+
+.course-material-upload-form .primary-button {
+  justify-content: center;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.course-material-upload-form .primary-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.course-material-upload-hint {
+  color: #8a95a7;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.course-material-upload-error,
+.course-material-upload-success {
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+
+.course-material-upload-error {
+  color: #b42318;
+}
+
+.course-material-upload-success {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 12px;
+  border: 1px solid #d7f0e4;
+  border-radius: 9px;
+  background: #f2fbf6;
+  color: #156b4a;
+}
+
+.course-material-upload-success span {
+  color: #53617a;
+}
+
+@media (max-width: 600px) {
+  .course-material-upload-form {
+    grid-template-columns: 1fr;
+  }
+
+  .course-material-upload-form .primary-button {
+    width: 100%;
+  }
+}
