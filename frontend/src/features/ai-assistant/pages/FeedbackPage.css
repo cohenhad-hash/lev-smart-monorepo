@@ -1,0 +1,30 @@
+.feedback-page { max-width: 820px; margin: 0 auto; }
+.feedback-page h2 { color: var(--navy); }
+
+/* Task 326: one color + one icon per area */
+.sf-sections { display: grid; gap: 14px; }
+.sf-section { padding: 14px 16px; border: 1px solid; border-inline-start-width: 6px; border-radius: 12px; }
+.sf-good { border-color: #2e9e5b; background: #eefaf2; }
+.sf-fix { border-color: #d64545; background: #fdf0f0; }
+.sf-improve { border-color: #2f6fdb; background: #eef4ff; }
+.sf-title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--navy); font-size: 16px; }
+.sf-icon { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-size: 14px; font-weight: 700; }
+.sf-good .sf-icon { background: #2e9e5b; }
+.sf-fix .sf-icon { background: #d64545; }
+.sf-improve .sf-icon { background: #2f6fdb; }
+.sf-count { color: #66738a; font-size: 13px; font-weight: 400; }
+.sf-points { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.sf-points li { padding: 8px 12px; border-radius: 8px; background: #fff; }
+.sf-points strong { color: var(--navy); font-size: 13px; }
+.sf-points p { margin: 4px 0 0; color: #34425b; font-size: 14px; line-height: 1.7; }
+.sf-none { margin: 0; color: #66738a; font-size: 13px; }
+
+/* Task 326: loading / error / empty states */
+.sf-state { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 12px; font-size: 14px; }
+.sf-loading { background: #f6f8fc; color: #34425b; }
+.sf-spinner { width: 18px; height: 18px; border: 3px solid #d5dbe8; border-top-color: var(--blue); border-radius: 50%; animation: sf-spin 0.8s linear infinite; }
+@keyframes sf-spin { to { transform: rotate(360deg); } }
+.sf-error { flex-direction: column; align-items: flex-start; background: #fdf0f0; color: #9b2c2c; }
+.sf-error p { margin: 0; }
+.sf-error button { padding: 8px 16px; border: 1px solid #d64545; border-radius: 8px; background: #fff; color: #9b2c2c; font-weight: 700; cursor: pointer; }
+.sf-empty { border: 1px dashed #d5dbe8; color: #66738a; }

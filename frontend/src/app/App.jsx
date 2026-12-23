@@ -16,6 +16,7 @@ import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
 import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
+import FeedbackPage from "../features/ai-assistant/pages/FeedbackPage.jsx";
 
 export default function App({ accessToken }) {
   return (
@@ -51,6 +52,7 @@ export default function App({ accessToken }) {
             <Route path="evaluate" element={<EvaluationPage />} />
             <Route path="explain" element={<ExplanationPage />} />
             <Route path="pre-evaluate" element={<PreEvaluationPage accessToken={accessToken} />} />
+            <Route path="feedback/:fileId" element={<FeedbackPage accessToken={accessToken} />} />
           </Route>
 
           <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
