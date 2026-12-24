@@ -1,0 +1,98 @@
+.assignments-section {
+  direction: rtl;
+}
+
+.assignments-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.assignments-list {
+  margin: 0.5rem 0 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assignment-item {
+  border: 1px solid #e3e3e3;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  background: #fff;
+}
+
+.assignment-item h3 {
+  margin: 0 0 6px 0;
+  font-size: 1rem;
+}
+
+.assignment-meta {
+  color: #444;
+  font-size: 0.9rem;
+  margin: 4px 0;
+}
+
+.assignment-actions a {
+  color: #005bbb;
+  text-decoration: none;
+}
+.assignment-actions a:hover {
+  text-decoration: underline;
+}
+
+/* Modal */
+.assignments-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+}
+
+.assignments-modal {
+  width: min(640px, 92vw);
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+
+.assignments-modal h3 {
+  margin-top: 0;
+}
+
+.assignments-modal form {
+  display: grid;
+  gap: 10px;
+}
+
+.assignments-modal label {
+  display: grid;
+  gap: 6px;
+}
+
+.assignments-modal input[type="text"],
+.assignments-modal input[type="datetime-local"],
+.assignments-modal textarea {
+  border: 1px solid #cfcfcf;
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}
+
+.assignments-modal .actions {
+  display: flex;
+  gap: 8px;
+}
+
+.assignments-modal .error {
+  color: #b40000;
+}
+
+.assignments-modal .hint {
+  color: #666;
+  font-size: 0.85rem;
+}
