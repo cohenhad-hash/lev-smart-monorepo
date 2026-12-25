@@ -67,11 +67,17 @@ export default function AIWorkspace() {
 
   const isChat = location.pathname.endsWith("/chat");
   const isExplain = location.pathname.endsWith("/explain");
+  const isPreEvaluate = location.pathname.endsWith("/pre-evaluate");
+  const isFeedback = location.pathname.includes("/feedback/");
   const sectionTitle = isChat
     ? "עוזר הלמידה שלך"
     : isExplain
       ? "הסבר משוב"
-      : "הערכת עבודות";
+      : isPreEvaluate
+        ? "הערכה מקדימה"
+        : isFeedback
+          ? "משוב מחולק"
+          : "הערכת עבודות";
 
   return (
     <div className="ai-workspace" dir="ltr">
@@ -92,6 +98,12 @@ export default function AIWorkspace() {
           </NavLink>
           <NavLink to="/ai/explain" className={({ isActive }) => `ai-sidebar-link ${isActive ? "active" : ""}`}>
             <span>✦</span> הסבר משוב
+          </NavLink>
+          <NavLink to="/ai/pre-evaluate" className={({ isActive }) => `ai-sidebar-link ${isActive ? "active" : ""}`}>
+            <span>✎</span> הערכה מקדימה
+          </NavLink>
+          <NavLink to="/ai/feedback/demo" className={({ isActive }) => `ai-sidebar-link ${isActive ? "active" : ""}`}>
+            <span>☰</span> משוב מחולק
           </NavLink>
         </nav>
 
