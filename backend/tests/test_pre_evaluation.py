@@ -12,7 +12,7 @@ import app.modules.ai_assistant.pre_evaluation_service as pre_service
 from app.main import app
 from app.modules.ai_assistant.evaluation_service import evaluate_assignment
 from app.modules.ai_assistant.file_processor import process_assignment_file
-from app.modules.ai_assistant.pre_evaluation_repository import PreEvaluationAuthError
+from app.modules.ai_assistant.pre_evaluation_router import get_optional_user
 from app.modules.ai_assistant.pre_evaluation_schemas import PreEvaluationResponse
 from app.modules.ai_assistant.pre_evaluation_service import run_pre_evaluation
 from app.modules.ai_assistant.schemas import EvaluationCriteria
@@ -117,8 +117,10 @@ class TestPreEvaluationEndpoint(unittest.TestCase):
     def test_each_pre_evaluation_is_saved_as_new_history_row(self):
         client, _ = _fake_gemini()
         storage = FakeSupabase()
+        app.dependency_overrides[get_optional_user] = lambda: {"id": "student-1", "role": "student"}
+        self.addCleanup(app.dependency_overrides.clear)
         with patch("app.modules.ai_assistant.evaluation_service.genai.Client", return_value=client), \
-             patch.object(pre_service, "get_client_for_student", return_value=(storage, "student-1")):
+             patch.object(pre_service, "get_pre_evaluation_client", return_value=storage):
             first = self._post(headers={"Authorization": "Bearer token"}).json()
             second = self._post(headers={"Authorization": "Bearer token"}).json()
 
@@ -138,7 +140,7 @@ class TestPreEvaluationEndpoint(unittest.TestCase):
     def test_invalid_login_is_rejected_before_calling_ai(self):
         client, generate_content = _fake_gemini()
         with patch("app.modules.ai_assistant.evaluation_service.genai.Client", return_value=client), \
-             patch.object(pre_service, "get_client_for_student", side_effect=PreEvaluationAuthError("Authentication is required.")):
+            patch.dict(os.environ, {"JWT_SECRET": "x" * 32}):
             response = self._post(headers={"Authorization": "Bearer bad"})
 
         self.assertEqual(response.status_code, 401)
