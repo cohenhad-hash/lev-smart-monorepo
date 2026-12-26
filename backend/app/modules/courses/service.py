@@ -26,6 +26,8 @@ from .repository import (
     get_material_for_edit,
     update_material_record,
     delete_material_record,
+    insert_assignment,
+    list_assignments,
 )
 from .schemas import (
     Course,
@@ -559,3 +561,70 @@ def delete_material(
             _storage_remove(client, bucket, old_path)
         except Exception:
             pass
+
+
+def _assignments_bucket_name() -> str:
+    return os.getenv("SUPABASE_ASSIGNMENTS_BUCKET") or "course_assignments"
+
+
+def create_assignment(
+    access_token: str,
+    course_id: UUID,
+    title: str,
+    description: str | None,
+    due_date: datetime,
+    attachment: tuple[bytes, str | None, str | None] | None = None,
+) -> dict:
+    client, requester_id = get_authenticated_client(access_token)
+    _ensure_course_owner(client, course_id, requester_id)
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("יש להזין כותרת למטלה.")
+
+    attachment_path: str | None = None
+    attachment_url: str | None = None
+
+    if attachment is not None:
+        file_bytes, mime_type, filename = attachment
+        if not file_bytes:
+            raise ValueError("לא ניתן להעלות קובץ ריק.")
+        if not mime_type or mime_type not in _MATERIAL_MIME_EXTENSIONS:
+            raise ValueError("סוג הקובץ אינו נתמך. ניתן להעלות PDF, DOCX, PPTX, PNG או JPG.")
+        original_filename = Path((filename or "file").replace("\\", "/")).name
+        extension = Path(original_filename).suffix.lower()
+        if extension not in _MATERIAL_MIME_EXTENSIONS[mime_type]:
+            raise ValueError("סוג הקובץ אינו תואם לסיומת הקובץ.")
+
+        safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", original_filename).strip("._-")[:180]
+        if not safe_filename:
+            safe_filename = f"upload{extension}"
+
+        path = f"{course_id}/{uuid4()}-{safe_filename}"
+        bucket = _assignments_bucket_name()
+        _storage_upload(client, bucket, path, file_bytes, mime_type)
+        public_url = _storage_public_url(client, bucket, path)
+        attachment_path = path
+        attachment_url = public_url
+
+    # Ensure UTC ISO format for due_date
+    if due_date.tzinfo is None:
+        due_utc = due_date.replace(tzinfo=timezone.utc)
+    else:
+        due_utc = due_date.astimezone(timezone.utc)
+
+    payload = {
+        "course_id": str(course_id),
+        "title": title.strip(),
+        "description": description,
+        "due_date": due_utc.isoformat(),
+        "attachment_path": attachment_path,
+        "attachment_url": attachment_url,
+        "created_by": str(requester_id),
+    }
+
+    return insert_assignment(client, payload)
+
+
+def get_assignments(access_token: str, course_id: UUID) -> list[dict]:
+    client = topic_client(access_token, course_id, writing=False)
+    return list_assignments(client, course_id)

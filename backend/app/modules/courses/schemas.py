@@ -160,3 +160,16 @@ class CourseMaterial(BaseModel):
     description: str | None = None
     topic_id: UUID | None = None
     file_url: str | None = None
+
+
+class AssignmentResponse(BaseModel):
+    id: UUID
+    course_id: UUID
+    title: str
+    description: str | None = None
+    due_date: datetime
+    attachment_path: str | None = None
+    attachment_url: str | None = None
+    created_by: UUID
+    created_at: datetime
+    updated_at: datetime
