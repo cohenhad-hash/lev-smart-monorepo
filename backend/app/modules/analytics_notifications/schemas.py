@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -47,6 +49,13 @@ class UpcomingAssignment(BaseModel):
     courseName: str
     dueDate: str
     status: str
+    statusCode: Literal["open", "overdue"]
+
+
+class AssignmentStatus(BaseModel):
+    assignmentId: str
+    courseId: str
+    status: Literal["submitted", "open", "overdue"]
 
 
 class StudentProgressResponse(BaseModel):
@@ -54,4 +63,5 @@ class StudentProgressResponse(BaseModel):
     averageGrade: float | None
     assignmentsProgress: AssignmentProgress
     courseProgress: list[CourseProgress]
+    assignmentStatuses: list[AssignmentStatus]
     upcomingAssignments: list[UpcomingAssignment]

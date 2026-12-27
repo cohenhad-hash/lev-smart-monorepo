@@ -95,6 +95,15 @@ class StudentDashboardEndpointTest(unittest.TestCase):
             service_module,
             "load_dashboard_data",
             loader,
+        ), patch.object(
+            service_module,
+            "_utc_now",
+            return_value=service_module.datetime(
+                2026,
+                12,
+                1,
+                tzinfo=service_module.timezone.utc,
+            ),
         ):
             first_response = self.client.get(
                 f"/api/students/{self.student_id}/progress"
@@ -140,7 +149,20 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                         "courseName": "Software Engineering",
                         "dueDate": "2026-12-06T23:59:00Z",
                         "status": "לא התחיל",
+                        "statusCode": "open",
                     }
+                ],
+                "assignmentStatuses": [
+                    {
+                        "assignmentId": "assignment-1",
+                        "courseId": "course-1",
+                        "status": "submitted",
+                    },
+                    {
+                        "assignmentId": "assignment-2",
+                        "courseId": "course-1",
+                        "status": "open",
+                    },
                 ],
             },
         )
@@ -307,6 +329,79 @@ class StudentDashboardEndpointTest(unittest.TestCase):
         self.assertEqual(calculate(-1, 100), 0)
         self.assertEqual(calculate(101, 100), 100)
 
+    def test_assignment_status_classification_and_safe_dates(self) -> None:
+        classify = service_module.student_progress_service._classify_assignment_status
+        now = service_module.datetime(2026, 12, 5, tzinfo=service_module.timezone.utc)
+
+        submitted = classify(
+            {"due_date": "2026-12-01T00:00:00Z"},
+            {"status": "submitted"},
+            now,
+        )
+        submitted_by_time = classify(
+            {"due_date": "2026-12-01T00:00:00Z"},
+            {
+                "status": "draft",
+                "submitted_at": "2026-12-04T12:00:00Z",
+            },
+            now,
+        )
+        open_status = classify(
+            {"due_date": "2026-12-05T00:00:01Z"},
+            None,
+            now,
+        )
+        overdue_status = classify(
+            {"due_date": "2026-12-05T00:00:00Z"},
+            None,
+            now,
+        )
+        missing_deadline = classify(
+            {},
+            None,
+            now,
+        )
+        invalid_deadline = classify(
+            {"due_date": "not-a-date"},
+            None,
+            now,
+        )
+        invalid_submission_time = classify(
+            {"due_date": "2026-12-01T00:00:00Z"},
+            {
+                "status": "draft",
+                "submitted_at": "not-a-date",
+            },
+            now,
+        )
+
+        self.assertEqual(submitted, "submitted")
+        self.assertEqual(submitted_by_time, "submitted")
+        self.assertEqual(open_status, "open")
+        self.assertEqual(overdue_status, "overdue")
+        self.assertEqual(missing_deadline, "open")
+        self.assertEqual(invalid_deadline, "open")
+        self.assertEqual(invalid_submission_time, "overdue")
+
+    def test_assignment_status_normalizes_timezone_offsets(self) -> None:
+        classify = service_module.student_progress_service._classify_assignment_status
+        now = service_module.datetime(
+            2026,
+            12,
+            5,
+            21,
+            59,
+            tzinfo=service_module.timezone.utc,
+        )
+
+        status = classify(
+            {"due_date": "2026-12-05T23:59:00+02:00"},
+            None,
+            now,
+        )
+
+        self.assertEqual(status, "overdue")
+
     def test_dashboard_endpoint_uses_the_same_progress_source(self) -> None:
         source = self._dashboard_source()
 
@@ -314,6 +409,15 @@ class StudentDashboardEndpointTest(unittest.TestCase):
             service_module,
             "load_dashboard_data",
             return_value=source,
+        ), patch.object(
+            service_module,
+            "_utc_now",
+            return_value=service_module.datetime(
+                2026,
+                12,
+                7,
+                tzinfo=service_module.timezone.utc,
+            ),
         ):
             progress_response = self.client.get(
                 f"/api/students/{self.student_id}/progress"
@@ -325,6 +429,14 @@ class StudentDashboardEndpointTest(unittest.TestCase):
         self.assertEqual(progress_response.status_code, 200)
         self.assertEqual(dashboard_response.status_code, 200)
         self.assertEqual(progress_response.json(), dashboard_response.json())
+        self.assertEqual(
+            progress_response.json()["assignmentStatuses"][1]["status"],
+            "overdue",
+        )
+        self.assertEqual(
+            progress_response.json()["upcomingAssignments"][0]["statusCode"],
+            "overdue",
+        )
 
     def test_progress_cache_is_invalidated_by_student_key(self) -> None:
         initial_source = self._dashboard_source()
@@ -356,6 +468,10 @@ class StudentDashboardEndpointTest(unittest.TestCase):
         self.assertEqual(
             updated_response.json()["assignmentsProgress"]["pendingCount"],
             0,
+        )
+        self.assertEqual(
+            updated_response.json()["assignmentStatuses"][1]["status"],
+            "submitted",
         )
         self.assertEqual(loader.call_count, 2)
 
