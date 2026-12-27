@@ -475,6 +475,66 @@ class StudentDashboardEndpointTest(unittest.TestCase):
         )
         self.assertEqual(loader.call_count, 2)
 
+    def test_submission_write_hook_refreshes_cached_progress(self) -> None:
+        initial_source = self._dashboard_source()
+        updated_source = self._dashboard_source()
+        updated_source["submissions"][1]["status"] = "submitted"
+        loader = Mock(side_effect=[initial_source, updated_source])
+
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            loader,
+        ):
+            initial_response = self.client.get(
+                f"/api/students/{self.student_id}/progress"
+            )
+            service_module.student_progress_service.invalidate_after_submission(
+                self.student_id
+            )
+            updated_response = self.client.get(
+                f"/api/students/{self.student_id}/progress"
+            )
+
+        self.assertEqual(
+            initial_response.json()["assignmentsProgress"]["submittedCount"],
+            1,
+        )
+        self.assertEqual(
+            updated_response.json()["assignmentsProgress"]["submittedCount"],
+            2,
+        )
+        self.assertEqual(
+            updated_response.json()["assignmentsProgress"]["pendingCount"],
+            0,
+        )
+        self.assertEqual(loader.call_count, 2)
+
+    def test_grade_update_hook_refreshes_cached_average_grade(self) -> None:
+        initial_source = self._dashboard_source()
+        updated_source = self._dashboard_source()
+        updated_source["submissions"][0]["grade"] = 100
+        loader = Mock(side_effect=[initial_source, updated_source])
+
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            loader,
+        ):
+            initial_response = self.client.get(
+                f"/api/students/{self.student_id}/progress"
+            )
+            service_module.student_progress_service.invalidate_after_grade_update(
+                self.student_id
+            )
+            updated_response = self.client.get(
+                f"/api/students/{self.student_id}/progress"
+            )
+
+        self.assertEqual(initial_response.json()["averageGrade"], 90.0)
+        self.assertEqual(updated_response.json()["averageGrade"], 100.0)
+        self.assertEqual(loader.call_count, 2)
+
     def test_progress_endpoint_returns_404_for_unknown_student(self) -> None:
         source = self._dashboard_source()
         source["users"] = []

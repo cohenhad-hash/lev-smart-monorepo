@@ -25,6 +25,10 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def student_progress_cache_key(student_id: str) -> str:
+    return f"student_dashboard:{student_id}"
+
+
 class AnalyticsNotificationsCacheService:
     """Basic cache operations for analytics and notification data."""
 
@@ -46,6 +50,10 @@ class AnalyticsNotificationsCacheService:
     def invalidate_dashboard_data(self, key: str) -> None:
         """Invalidate one dashboard cache entry after its source data changes."""
         self.delete(key)
+
+    def invalidate_student_progress(self, student_id: str) -> None:
+        """Invalidate one student's cached progress payload."""
+        self.delete(student_progress_cache_key(student_id))
 
     def clear(self) -> None:
         analytics_cache.clear()
@@ -91,11 +99,18 @@ class StudentProgressService:
     """Builds the shared progress payload used by dashboard and grade views."""
 
     def get_student_progress(self, student_id: str) -> Dict[str, Any]:
-        cache_key = f"student_dashboard:{student_id}"
         return analytics_notifications_cache_service.get_dashboard_data(
-            cache_key,
+            student_progress_cache_key(student_id),
             lambda: self._load_student_progress(student_id),
         )
+
+    def invalidate_after_submission(self, student_id: str) -> None:
+        """Call after a submission write to refresh the student's progress."""
+        analytics_notifications_cache_service.invalidate_student_progress(student_id)
+
+    def invalidate_after_grade_update(self, student_id: str) -> None:
+        """Call after a grade write to refresh the student's progress."""
+        analytics_notifications_cache_service.invalidate_student_progress(student_id)
 
     @staticmethod
     def _calculate_progress_percentage(
