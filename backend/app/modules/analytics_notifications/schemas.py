@@ -28,6 +28,15 @@ class AssignmentProgress(BaseModel):
     submitted: int
     total: int
     percentage: int
+    submittedCount: int
+    pendingCount: int
+
+
+class CourseProgress(BaseModel):
+    courseId: str
+    courseName: str
+    submittedCount: int
+    pendingCount: int
 
 
 class UpcomingAssignment(BaseModel):
@@ -42,4 +51,5 @@ class StudentProgressResponse(BaseModel):
     student: StudentSummary
     averageGrade: float | None
     assignmentsProgress: AssignmentProgress
+    courseProgress: list[CourseProgress]
     upcomingAssignments: list[UpcomingAssignment]

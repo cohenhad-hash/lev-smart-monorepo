@@ -7,6 +7,14 @@ from .dashboard_mocks import load_dashboard_data
 
 logger = logging.getLogger(__name__)
 
+UNPUBLISHED_ASSIGNMENT_STATUSES = {
+    "cancelled",
+    "canceled",
+    "draft",
+    "unpublished",
+    "not_published",
+}
+
 
 class StudentNotFoundError(Exception):
     pass
@@ -107,7 +115,12 @@ class StudentProgressService:
             for submission in student_submissions
             if submission["status"] == "submitted"
         }
-        assignments = data["assignments"]
+        assignments = [
+            assignment
+            for assignment in data["assignments"]
+            if str(assignment.get("status", "published")).strip().lower()
+            not in UNPUBLISHED_ASSIGNMENT_STATUSES
+        ]
         courses_by_id = {
             course["course_id"]: course for course in data["courses"]
         }
@@ -120,6 +133,27 @@ class StudentProgressService:
             assignment["assignment_id"] in submitted_assignment_ids
             for assignment in assignments
         )
+        pending_count = len(assignments) - submitted_count
+        course_progress = []
+        for course in data["courses"]:
+            course_assignments = [
+                assignment
+                for assignment in assignments
+                if assignment["course_id"] == course["course_id"]
+            ]
+            course_submitted_count = sum(
+                assignment["assignment_id"] in submitted_assignment_ids
+                for assignment in course_assignments
+            )
+            course_progress.append(
+                {
+                    "courseId": course["course_id"],
+                    "courseName": course["title"],
+                    "submittedCount": course_submitted_count,
+                    "pendingCount": len(course_assignments)
+                    - course_submitted_count,
+                }
+            )
 
         return {
             "student": student,
@@ -130,7 +164,10 @@ class StudentProgressService:
                 "percentage": round(submitted_count / len(assignments) * 100)
                 if assignments
                 else 0,
+                "submittedCount": submitted_count,
+                "pendingCount": pending_count,
             },
+            "courseProgress": course_progress,
             "upcomingAssignments": [
                 {
                     "id": assignment["assignment_id"],

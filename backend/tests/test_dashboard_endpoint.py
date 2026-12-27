@@ -82,7 +82,7 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                 {
                     "student_id": self.student_id,
                     "assignment_id": "assignment-2",
-                    "status": "draft",
+                    "status": "pending",
                     "grade": None,
                 },
             ],
@@ -120,7 +120,17 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                     "submitted": 1,
                     "total": 2,
                     "percentage": 50,
+                    "submittedCount": 1,
+                    "pendingCount": 1,
                 },
+                "courseProgress": [
+                    {
+                        "courseId": "course-1",
+                        "courseName": "Software Engineering",
+                        "submittedCount": 1,
+                        "pendingCount": 1,
+                    }
+                ],
                 "upcomingAssignments": [
                     {
                         "id": "assignment-2",
@@ -133,6 +143,93 @@ class StudentDashboardEndpointTest(unittest.TestCase):
             },
         )
         loader.assert_called_once_with()
+
+    def test_service_counts_published_assignments_by_course_and_total(self) -> None:
+        source = self._dashboard_source()
+        source["courses"].append(
+            {
+                "course_id": "course-2",
+                "title": "Databases",
+            }
+        )
+        source["assignments"].extend(
+            [
+                {
+                    "assignment_id": "assignment-3",
+                    "course_id": "course-1",
+                    "title": "Cancelled",
+                    "due_date": "2026-12-07T23:59:00Z",
+                    "status": "cancelled",
+                },
+                {
+                    "assignment_id": "assignment-4",
+                    "course_id": "course-1",
+                    "title": "Canceled",
+                    "due_date": "2026-12-08T23:59:00Z",
+                    "status": "canceled",
+                },
+                {
+                    "assignment_id": "assignment-5",
+                    "course_id": "course-1",
+                    "title": "Draft",
+                    "due_date": "2026-12-09T23:59:00Z",
+                    "status": "draft",
+                },
+                {
+                    "assignment_id": "assignment-6",
+                    "course_id": "course-1",
+                    "title": "Unpublished",
+                    "due_date": "2026-12-10T23:59:00Z",
+                    "status": "unpublished",
+                },
+                {
+                    "assignment_id": "assignment-7",
+                    "course_id": "course-1",
+                    "title": "Not published",
+                    "due_date": "2026-12-11T23:59:00Z",
+                    "status": "not_published",
+                },
+                {
+                    "assignment_id": "assignment-8",
+                    "course_id": "course-2",
+                    "title": "Published pending",
+                    "due_date": "2026-12-12T23:59:00Z",
+                    "status": "published",
+                },
+            ]
+        )
+
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            return_value=source,
+        ):
+            result = service_module.student_progress_service._load_student_progress(
+                self.student_id
+            )
+
+        self.assertEqual(
+            result["assignmentsProgress"]["submittedCount"],
+            1,
+        )
+        self.assertEqual(result["assignmentsProgress"]["pendingCount"], 2)
+        self.assertEqual(
+            result["courseProgress"],
+            [
+                {
+                    "courseId": "course-1",
+                    "courseName": "Software Engineering",
+                    "submittedCount": 1,
+                    "pendingCount": 1,
+                },
+                {
+                    "courseId": "course-2",
+                    "courseName": "Databases",
+                    "submittedCount": 0,
+                    "pendingCount": 1,
+                },
+            ],
+        )
 
     def test_dashboard_endpoint_uses_the_same_progress_source(self) -> None:
         source = self._dashboard_source()
@@ -152,6 +249,39 @@ class StudentDashboardEndpointTest(unittest.TestCase):
         self.assertEqual(progress_response.status_code, 200)
         self.assertEqual(dashboard_response.status_code, 200)
         self.assertEqual(progress_response.json(), dashboard_response.json())
+
+    def test_progress_cache_is_invalidated_by_student_key(self) -> None:
+        initial_source = self._dashboard_source()
+        updated_source = self._dashboard_source()
+        updated_source["submissions"][1]["status"] = "submitted"
+        loader = Mock(side_effect=[initial_source, updated_source])
+
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            loader,
+        ):
+            initial_response = self.client.get(
+                f"/api/students/{self.student_id}/progress"
+            )
+            analytics_notifications_cache_service.invalidate_dashboard_data(
+                self.cache_key
+            )
+            updated_response = self.client.get(
+                f"/api/students/{self.student_id}/progress"
+            )
+
+        self.assertEqual(initial_response.status_code, 200)
+        self.assertEqual(updated_response.status_code, 200)
+        self.assertEqual(
+            initial_response.json()["assignmentsProgress"]["pendingCount"],
+            1,
+        )
+        self.assertEqual(
+            updated_response.json()["assignmentsProgress"]["pendingCount"],
+            0,
+        )
+        self.assertEqual(loader.call_count, 2)
 
     def test_progress_endpoint_returns_404_for_unknown_student(self) -> None:
         source = self._dashboard_source()
