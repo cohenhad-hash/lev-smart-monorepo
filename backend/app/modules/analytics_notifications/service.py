@@ -2,9 +2,14 @@ import logging
 from typing import Any, Callable, Dict, Optional
 
 from .cache import analytics_cache
+from .dashboard_mocks import load_dashboard_data
 
 
 logger = logging.getLogger(__name__)
+
+
+class StudentNotFoundError(Exception):
+    pass
 
 
 class AnalyticsNotificationsCacheService:
@@ -67,3 +72,79 @@ class AnalyticsNotificationsCacheService:
 
 
 analytics_notifications_cache_service = AnalyticsNotificationsCacheService()
+
+
+class StudentProgressService:
+    """Builds the shared progress payload used by dashboard and grade views."""
+
+    def get_student_progress(self, student_id: str) -> Dict[str, Any]:
+        cache_key = f"student_dashboard:{student_id}"
+        return analytics_notifications_cache_service.get_dashboard_data(
+            cache_key,
+            lambda: self._load_student_progress(student_id),
+        )
+
+    def _load_student_progress(self, student_id: str) -> Dict[str, Any]:
+        data = load_dashboard_data()
+        student = next(
+            (
+                user
+                for user in data["users"]
+                if user["id"] == student_id and user["role"] == "student"
+            ),
+            None,
+        )
+        if student is None:
+            raise StudentNotFoundError
+
+        student_submissions = [
+            submission
+            for submission in data["submissions"]
+            if submission["student_id"] == student_id
+        ]
+        submitted_assignment_ids = {
+            submission["assignment_id"]
+            for submission in student_submissions
+            if submission["status"] == "submitted"
+        }
+        assignments = data["assignments"]
+        courses_by_id = {
+            course["course_id"]: course for course in data["courses"]
+        }
+        grades = [
+            submission["grade"]
+            for submission in student_submissions
+            if submission["grade"] is not None
+        ]
+        submitted_count = sum(
+            assignment["assignment_id"] in submitted_assignment_ids
+            for assignment in assignments
+        )
+
+        return {
+            "student": student,
+            "averageGrade": sum(grades) / len(grades) if grades else None,
+            "assignmentsProgress": {
+                "submitted": submitted_count,
+                "total": len(assignments),
+                "percentage": round(submitted_count / len(assignments) * 100)
+                if assignments
+                else 0,
+            },
+            "upcomingAssignments": [
+                {
+                    "id": assignment["assignment_id"],
+                    "title": assignment["title"],
+                    "courseName": courses_by_id.get(
+                        assignment["course_id"], {}
+                    ).get("title", ""),
+                    "dueDate": assignment["due_date"],
+                    "status": "לא התחיל",
+                }
+                for assignment in assignments
+                if assignment["assignment_id"] not in submitted_assignment_ids
+            ],
+        }
+
+
+student_progress_service = StudentProgressService()

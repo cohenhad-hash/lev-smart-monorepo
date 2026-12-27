@@ -1,10 +1,13 @@
-from typing import Any
+from fastapi import APIRouter, Depends, HTTPException, status
 
-from fastapi import APIRouter
+from app.modules.auth.security import get_current_user
 
-from .dashboard_mocks import load_student_dashboard_data
-from .schemas import CacheHealthStatus
-from .service import analytics_notifications_cache_service
+from .schemas import CacheHealthStatus, StudentProgressResponse
+from .service import (
+    StudentNotFoundError,
+    analytics_notifications_cache_service,
+    student_progress_service,
+)
 
 
 router = APIRouter(tags=["Analytics & Notifications"])
@@ -24,9 +27,49 @@ def health_check() -> CacheHealthStatus:
     )
 
 
-@router.get("/api/students/{student_id}/dashboard")
-def student_dashboard(student_id: str) -> dict[str, Any]:
-    return analytics_notifications_cache_service.get_dashboard_data(
-        f"student_dashboard:{student_id}",
-        lambda: load_student_dashboard_data(student_id),
+def _require_student_access(
+    current_user: dict[str, object],
+    student_id: str,
+) -> None:
+    user_id = current_user.get("id")
+    role = current_user.get("role")
+    if role == "admin":
+        return
+    if role == "student" and user_id == student_id:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="You are not authorized to view this student's progress.",
     )
+
+
+def _get_student_progress(student_id: str) -> StudentProgressResponse:
+    try:
+        return StudentProgressResponse(
+            **student_progress_service.get_student_progress(student_id)
+        )
+    except StudentNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found.",
+        ) from None
+
+
+@router.get(
+    "/api/students/{student_id}/progress",
+    response_model=StudentProgressResponse,
+)
+def student_progress(
+    student_id: str,
+    current_user: dict[str, object] = Depends(get_current_user),
+) -> StudentProgressResponse:
+    _require_student_access(current_user, student_id)
+    return _get_student_progress(student_id)
+
+
+@router.get(
+    "/api/students/{student_id}/dashboard",
+    response_model=StudentProgressResponse,
+)
+def student_dashboard(student_id: str) -> StudentProgressResponse:
+    return _get_student_progress(student_id)
