@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class LoginRequest(BaseModel):
@@ -20,6 +22,22 @@ class LoginResponse(BaseModel):
     requiresTwoFactor: bool = False
     message: str | None = None
     accessToken: str | None = None
+
+
+class ProfileResponse(BaseModel):
+    id: str
+    email: EmailStr
+    fullName: str
+    role: str
+    isLocked: bool
+    twoFactorEnabled: bool
+    createdAt: datetime
+
+
+class ProfileUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    fullName: str = Field(min_length=1, max_length=120)
 
 
 class Verify2FARequest(BaseModel):

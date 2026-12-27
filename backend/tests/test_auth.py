@@ -1,7 +1,10 @@
 from fastapi.testclient import TestClient
+import pytest
+from pydantic import ValidationError
 
 from app.main import app
 from app.modules.auth import repository
+from app.modules.auth.schemas import ProfileResponse, ProfileUpdateRequest
 
 
 class FakeResponse:
@@ -106,3 +109,35 @@ def test_login_reports_missing_supabase_configuration(monkeypatch):
     assert response.json() == {
         "detail": "Authentication service is unavailable"
     }
+
+
+def test_profile_update_strips_whitespace_and_rejects_blank_names():
+    request = ProfileUpdateRequest(fullName="  Ada Lovelace  ")
+
+    assert request.fullName == "Ada Lovelace"
+    with pytest.raises(ValidationError):
+        ProfileUpdateRequest(fullName="   ")
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["id", "role", "email", "isLocked", "twoFactorEnabled", "passwordHash"],
+)
+def test_profile_update_rejects_sensitive_fields(field):
+    with pytest.raises(ValidationError):
+        ProfileUpdateRequest.model_validate({"fullName": "Ada", field: "value"})
+
+
+def test_profile_response_does_not_serialize_password_hash():
+    response = ProfileResponse(
+        id="user-123",
+        email="ada@example.com",
+        fullName="Ada Lovelace",
+        role="student",
+        isLocked=False,
+        twoFactorEnabled=False,
+        createdAt="2026-01-01T00:00:00Z",
+        passwordHash="must-not-be-returned",
+    )
+
+    assert "passwordHash" not in response.model_dump(by_alias=True)
