@@ -92,6 +92,16 @@ class StudentProgressService:
             lambda: self._load_student_progress(student_id),
         )
 
+    @staticmethod
+    def _calculate_progress_percentage(
+        submitted_count: int,
+        total_count: int,
+    ) -> int:
+        if total_count <= 0:
+            return 0
+        percentage = round(submitted_count / total_count * 100)
+        return max(0, min(100, percentage))
+
     def _load_student_progress(self, student_id: str) -> Dict[str, Any]:
         data = load_dashboard_data()
         student = next(
@@ -134,6 +144,10 @@ class StudentProgressService:
             for assignment in assignments
         )
         pending_count = len(assignments) - submitted_count
+        progress_percentage = self._calculate_progress_percentage(
+            submitted_count,
+            len(assignments),
+        )
         course_progress = []
         for course in data["courses"]:
             course_assignments = [
@@ -145,6 +159,10 @@ class StudentProgressService:
                 assignment["assignment_id"] in submitted_assignment_ids
                 for assignment in course_assignments
             )
+            course_progress_percentage = self._calculate_progress_percentage(
+                course_submitted_count,
+                len(course_assignments),
+            )
             course_progress.append(
                 {
                     "courseId": course["course_id"],
@@ -152,6 +170,7 @@ class StudentProgressService:
                     "submittedCount": course_submitted_count,
                     "pendingCount": len(course_assignments)
                     - course_submitted_count,
+                    "progressPercentage": course_progress_percentage,
                 }
             )
 
@@ -161,11 +180,10 @@ class StudentProgressService:
             "assignmentsProgress": {
                 "submitted": submitted_count,
                 "total": len(assignments),
-                "percentage": round(submitted_count / len(assignments) * 100)
-                if assignments
-                else 0,
+                "percentage": progress_percentage,
                 "submittedCount": submitted_count,
                 "pendingCount": pending_count,
+                "progressPercentage": progress_percentage,
             },
             "courseProgress": course_progress,
             "upcomingAssignments": [

@@ -122,6 +122,7 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                     "percentage": 50,
                     "submittedCount": 1,
                     "pendingCount": 1,
+                    "progressPercentage": 50,
                 },
                 "courseProgress": [
                     {
@@ -129,6 +130,7 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                         "courseName": "Software Engineering",
                         "submittedCount": 1,
                         "pendingCount": 1,
+                        "progressPercentage": 50,
                     }
                 ],
                 "upcomingAssignments": [
@@ -221,15 +223,89 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                     "courseName": "Software Engineering",
                     "submittedCount": 1,
                     "pendingCount": 1,
+                    "progressPercentage": 50,
                 },
                 {
                     "courseId": "course-2",
                     "courseName": "Databases",
                     "submittedCount": 0,
                     "pendingCount": 1,
+                    "progressPercentage": 0,
                 },
             ],
         )
+
+    def test_progress_percentage_handles_zero_assignments_and_rounding(self) -> None:
+        source = self._dashboard_source()
+        source["assignments"] = []
+        source["submissions"] = []
+
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            return_value=source,
+        ):
+            zero_result = (
+                service_module.student_progress_service._load_student_progress(
+                    self.student_id
+                )
+            )
+
+        source = self._dashboard_source()
+        source["assignments"] = [
+            {
+                "assignment_id": f"assignment-{index}",
+                "course_id": "course-1",
+                "title": f"Assignment {index}",
+                "due_date": "2026-12-05T23:59:00Z",
+            }
+            for index in range(3)
+        ]
+        source["submissions"] = [
+            {
+                "student_id": self.student_id,
+                "assignment_id": "assignment-0",
+                "status": "submitted",
+                "grade": 90,
+            }
+        ]
+
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            return_value=source,
+        ):
+            rounded_result = (
+                service_module.student_progress_service._load_student_progress(
+                    self.student_id
+                )
+            )
+
+        self.assertEqual(
+            zero_result["assignmentsProgress"]["progressPercentage"],
+            0,
+        )
+        self.assertEqual(zero_result["courseProgress"][0]["progressPercentage"], 0)
+        self.assertEqual(
+            rounded_result["assignmentsProgress"]["progressPercentage"],
+            33,
+        )
+        self.assertEqual(
+            rounded_result["courseProgress"][0]["progressPercentage"],
+            33,
+        )
+        self.assertEqual(
+            rounded_result["assignmentsProgress"]["percentage"],
+            rounded_result["assignmentsProgress"]["progressPercentage"],
+        )
+
+    def test_progress_percentage_is_clamped_to_zero_to_one_hundred(self) -> None:
+        calculate = (
+            service_module.student_progress_service._calculate_progress_percentage
+        )
+
+        self.assertEqual(calculate(-1, 100), 0)
+        self.assertEqual(calculate(101, 100), 100)
 
     def test_dashboard_endpoint_uses_the_same_progress_source(self) -> None:
         source = self._dashboard_source()

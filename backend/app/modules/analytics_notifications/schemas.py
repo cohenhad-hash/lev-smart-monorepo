@@ -30,6 +30,7 @@ class AssignmentProgress(BaseModel):
     percentage: int
     submittedCount: int
     pendingCount: int
+    progressPercentage: int = Field(ge=0, le=100)
 
 
 class CourseProgress(BaseModel):
@@ -37,6 +38,7 @@ class CourseProgress(BaseModel):
     courseName: str
     submittedCount: int
     pendingCount: int
+    progressPercentage: int = Field(ge=0, le=100)
 
 
 class UpcomingAssignment(BaseModel):
