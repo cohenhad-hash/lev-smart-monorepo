@@ -422,3 +422,38 @@ def get_topics_route(
 ):
     with handle_course_errors("לא ניתן לטעון את הנושאים."):
         return get_topics(access_token, course_id)
+
+
+@router.put("/{course_id}/materials/{material_id}", response_model=CourseMaterial)
+def update_material_route(
+    course_id: UUID,
+    material_id: UUID,
+    title: str | None = Form(default=None),
+    description: str | None = Form(default=None),
+    topic_id: UUID | None = Form(default=None),
+    file: UploadFile | None = File(default=None),
+    access_token: str = Depends(require_access_token),
+):
+    with handle_course_errors("עדכון החומר נכשל."):
+        new_file = None
+        if file is not None:
+            content = file.file.read()
+            new_file = (content, getattr(file, "content_type", None), file.filename or "file")
+        partial = {
+            "title": title,
+            "description": description,
+            "topic_id": str(topic_id) if topic_id else None,
+        }
+        updated = update_material(access_token, course_id, material_id, partial, new_file)
+        return updated
+
+
+@router.delete("/{course_id}/materials/{material_id}", status_code=204)
+def delete_material_route(
+    course_id: UUID,
+    material_id: UUID,
+    access_token: str = Depends(require_access_token),
+) -> Response:
+    with handle_course_errors("מחיקת החומר נכשלה."):
+        delete_material(access_token, course_id, material_id)
+        return Response(status_code=204)
