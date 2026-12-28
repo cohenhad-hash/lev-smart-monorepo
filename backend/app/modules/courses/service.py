@@ -491,6 +491,15 @@ def _storage_public_url(client: Client, bucket: str, path: str) -> str | None:
         return res.get("publicURL") or res.get("publicUrl") or res.get("public_url")
     return str(res) if res else None
 
+def _storage_signed_url(client: Client, bucket: str, path: str, expires_in: int = 3600) -> str | None:
+    """Create a short-lived signed URL for a private object."""
+    res = client.storage.from_(bucket).create_signed_url(path, expires_in)
+    if isinstance(res, dict):
+        # supabase-py may return different key casings
+        return res.get("signedURL") or res.get("signedUrl") or res.get("signed_url") or res.get("url")
+    return str(res) if res else None
+
+
 
 def update_material(
     access_token: str,
@@ -582,7 +591,6 @@ def create_assignment(
         raise ValueError("יש להזין כותרת למטלה.")
 
     attachment_path: str | None = None
-    attachment_url: str | None = None
 
     if attachment is not None:
         file_bytes, mime_type, filename = attachment
@@ -602,9 +610,8 @@ def create_assignment(
         path = f"{course_id}/{uuid4()}-{safe_filename}"
         bucket = _assignments_bucket_name()
         _storage_upload(client, bucket, path, file_bytes, mime_type)
-        public_url = _storage_public_url(client, bucket, path)
+        # נשמור רק את הנתיב בדאטה-בייס; לא נשתמש ב-public URL
         attachment_path = path
-        attachment_url = public_url
 
     # Ensure UTC ISO format for due_date
     if due_date.tzinfo is None:
@@ -618,13 +625,29 @@ def create_assignment(
         "description": description,
         "due_date": due_utc.isoformat(),
         "attachment_path": attachment_path,
-        "attachment_url": attachment_url,
+        "attachment_url": None,  # לא נשמור URL פומבי בטבלה
         "created_by": str(requester_id),
     }
 
-    return insert_assignment(client, payload)
+    record = insert_assignment(client, payload)
+
+    # החזרת Signed URL קצר-חיים למשתמש המורשה
+    if isinstance(record, dict) and record.get("attachment_path"):
+        signed = _storage_signed_url(client, _assignments_bucket_name(), record["attachment_path"])
+        record = {**record, "attachment_url": signed}
+
+    return record
 
 
 def get_assignments(access_token: str, course_id: UUID) -> list[dict]:
     client = topic_client(access_token, course_id, writing=False)
-    return list_assignments(client, course_id)
+    rows = list_assignments(client, course_id)
+    bucket = _assignments_bucket_name()
+    result: list[dict] = []
+    for row in rows:
+        if isinstance(row, dict) and row.get("attachment_path"):
+            signed = _storage_signed_url(client, bucket, row["attachment_path"])
+            result.append({**row, "attachment_url": signed})
+        else:
+            result.append(row)
+    return result

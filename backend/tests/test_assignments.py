@@ -81,6 +81,8 @@ def test_get_assignments_unenrolled_student_403(client: TestClient, monkeypatch:
     _mock_owner(monkeypatch, LECTURER_ID)
     # Not enrolled
     monkeypatch.setattr(srv, "is_enrolled_student", lambda client, course_id, uid: False)
+    # Ensure no signed URL is attempted when unauthorized
+    monkeypatch.setattr(srv, "_storage_signed_url", lambda *a, **k: (_ for _ in ()).throw(AssertionError("should not be called")))
 
     resp = client.get(f"/api/courses/{COURSE_ID}/assignments", headers=auth_headers())
     assert resp.status_code == 403
@@ -156,17 +158,17 @@ def test_create_assignment_with_pdf_upload_stored_and_url(client: TestClient, mo
         calls["path"] = path
         calls["content_type"] = content_type
 
-    def fake_public_url(client_obj, bucket: str, path: str) -> str:
-        return f"https://public/{path}"
+    def fake_signed_url(client_obj, bucket: str, path: str, expires_in: int = 3600) -> str:
+        return f"https://signed/{path}"
 
     def fake_insert(_client, payload: dict):
-        # Ensure payload contains attachment info propagated from service
+        # Ensure payload contains only the storage path; URL should not be persisted
         assert payload.get("attachment_path")
-        assert payload.get("attachment_url")
+        assert payload.get("attachment_url") is None
         return _default_assignment_record(payload)
 
     monkeypatch.setattr(srv, "_storage_upload", fake_upload)
-    monkeypatch.setattr(srv, "_storage_public_url", fake_public_url)
+    monkeypatch.setattr(srv, "_storage_signed_url", fake_signed_url)
     monkeypatch.setattr(srv, "insert_assignment", fake_insert)
 
     files = {
@@ -182,7 +184,7 @@ def test_create_assignment_with_pdf_upload_stored_and_url(client: TestClient, mo
     body = resp.json()
     assert isinstance(body.get("attachment_path"), str)
     assert body["attachment_path"].endswith(".pdf")
-    assert body["attachment_url"].startswith("https://public/")
+    assert body["attachment_url"].startswith("https://signed/")
     # Default bucket name
     assert calls["bucket"] == "course_assignments"
     assert calls["content_type"] == "application/pdf"
@@ -296,3 +298,27 @@ def test_get_assignments_empty_list_when_none(client: TestClient, monkeypatch: p
     resp = client.get(f"/api/courses/{COURSE_ID}/assignments", headers=auth_headers())
     assert resp.status_code == 200
     assert resp.json() == []
+
+
+def test_get_assignments_generates_signed_urls_for_authorized(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    _mock_auth(monkeypatch, LECTURER_ID)
+    _mock_owner(monkeypatch, LECTURER_ID)
+
+    # One assignment with attachment path
+    rec = _default_assignment_record({
+        "course_id": str(COURSE_ID),
+        "title": "A with file",
+        "due_date": (datetime.now(timezone.utc)).isoformat(),
+        "attachment_path": "some/path/file.pdf",
+        "attachment_url": None,
+        "created_by": str(LECTURER_ID),
+    })
+    monkeypatch.setattr(srv, "list_assignments", lambda client, cid: [rec])
+    monkeypatch.setattr(srv, "_storage_signed_url", lambda client, bucket, path, expires_in=3600: f"https://signed/{path}")
+
+    resp = client.get(f"/api/courses/{COURSE_ID}/assignments", headers=auth_headers())
+    assert resp.status_code == 200
+    body = resp.json()
+    assert isinstance(body, list) and len(body) == 1
+    assert body[0]["attachment_path"] == "some/path/file.pdf"
+    assert body[0]["attachment_url"].startswith("https://signed/")
