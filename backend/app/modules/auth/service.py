@@ -8,6 +8,7 @@ from app.modules.auth.repository import (
     AuthProviderUnavailableError,
     authenticate_credentials_in_db,
     get_profile_by_id,
+    update_profile_by_id,
 )
 from app.modules.auth.schemas import UserSummary
 
@@ -57,6 +58,12 @@ async def authenticate_user(email: str, password: str) -> tuple[UserSummary, boo
 
 async def get_user_profile(user_id: str) -> dict[str, object] | None:
     return await asyncio.to_thread(get_profile_by_id, user_id)
+
+
+async def update_user_profile(
+    user_id: str, full_name: str
+) -> dict[str, object] | None:
+    return await asyncio.to_thread(update_profile_by_id, user_id, full_name)
 
 
 def verify_two_factor_code(email: str, code: str) -> UserSummary:

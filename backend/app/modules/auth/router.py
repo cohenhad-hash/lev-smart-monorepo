@@ -8,12 +8,14 @@ from app.modules.auth.schemas import (
     LoginRequest,
     LoginResponse,
     ProfileResponse,
+    ProfileUpdateRequest,
     Verify2FARequest,
 )
 from app.modules.auth.security import create_access_token, get_current_user
 from app.modules.auth.service import (
     authenticate_user,
     get_user_profile,
+    update_user_profile,
     verify_two_factor_code,
 )
 
@@ -108,6 +110,42 @@ async def get_profile(
 ) -> ProfileResponse:
     try:
         profile = await get_user_profile(str(current_user["id"]))
+    except AuthProviderUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is unavailable.",
+        ) from None
+
+    if profile is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User profile not found.",
+        )
+
+    return ProfileResponse.model_validate(profile)
+
+
+@router.patch(
+    "/profile",
+    response_model=ProfileResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "Authentication required or token invalid"
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "User profile not found"},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "Authentication service unavailable"
+        },
+    },
+)
+async def update_profile(
+    request: ProfileUpdateRequest,
+    current_user: dict[str, object] = Depends(get_current_user),
+) -> ProfileResponse:
+    try:
+        profile = await update_user_profile(
+            str(current_user["id"]), request.fullName
+        )
     except AuthProviderUnavailableError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

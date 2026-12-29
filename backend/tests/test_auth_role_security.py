@@ -98,6 +98,56 @@ class AuthRoleSecurityTests(unittest.TestCase):
         )
         get_profile.assert_called_once_with(ADMIN_ID)
 
+    def test_profile_patch_updates_only_authenticated_users_name(self):
+        updated_profile = {
+            "id": ADMIN_ID,
+            "email": "admin@example.com",
+            "fullName": "Updated Name",
+            "role": "admin",
+            "isLocked": False,
+            "twoFactorEnabled": False,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "passwordHash": "must-not-be-returned",
+        }
+        with self._admin_lookup(), patch(
+            "app.modules.auth.router.update_user_profile",
+            new=AsyncMock(return_value=updated_profile),
+        ) as update_profile:
+            response = self.client.patch(
+                "/api/auth/profile",
+                headers={"Authorization": f"Bearer {self._token()}"},
+                json={"fullName": " Updated Name "},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["fullName"], "Updated Name")
+        self.assertNotIn("passwordHash", response.json())
+        update_profile.assert_awaited_once_with(ADMIN_ID, "Updated Name")
+
+    def test_profile_patch_without_token_returns_401(self):
+        with patch("app.modules.auth.router.update_user_profile") as update_profile:
+            response = self.client.patch(
+                "/api/auth/profile",
+                json={"fullName": "Updated Name"},
+            )
+
+        self.assertEqual(response.status_code, 401)
+        update_profile.assert_not_called()
+
+    def test_profile_patch_rejects_extra_sensitive_fields(self):
+        with self._admin_lookup(), patch(
+            "app.modules.auth.router.update_user_profile",
+            new=AsyncMock(),
+        ) as update_profile:
+            response = self.client.patch(
+                "/api/auth/profile",
+                headers={"Authorization": f"Bearer {self._token()}"},
+                json={"fullName": "Updated Name", "role": "admin"},
+            )
+
+        self.assertEqual(response.status_code, 422)
+        update_profile.assert_not_awaited()
+
     def test_non_admin_cannot_change_role(self):
         with patch(
             "app.modules.auth.repository.get_user_by_id",

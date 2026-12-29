@@ -111,6 +111,26 @@ def get_profile_by_id(user_id: str) -> dict[str, object] | None:
     return rows[0] if rows else None
 
 
+def update_profile_by_id(
+    user_id: str, full_name: str
+) -> dict[str, object] | None:
+    try:
+        response = (
+            _get_supabase_client()
+            .table("users")
+            .update({"fullName": full_name})
+            .eq("id", user_id)
+            .select("id,email,fullName,role,isLocked,twoFactorEnabled,createdAt")
+            .limit(1)
+            .execute()
+        )
+    except (APIError, httpx.HTTPError) as exc:
+        raise AuthProviderUnavailableError("Could not update the user profile.") from exc
+
+    rows = response.data or []
+    return rows[0] if rows else None
+
+
 def assign_user_role_with_audit(
     admin_id: str,
     target_user_id: str,
