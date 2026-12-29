@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from contextlib import contextmanager
+from urllib.parse import quote
 from uuid import UUID
 from datetime import datetime
 
@@ -19,6 +20,9 @@ from httpx import RequestError
 from postgrest.exceptions import APIError
 from supabase_auth.errors import AuthApiError
 from starlette.concurrency import run_in_threadpool
+
+from .material_storage import InvalidObject, StorageUnavailable, private_file
+from .materials import MaterialMissing, NotEnrolled, student_materials
 
 from .repository import (
     CourseFolderNotFoundError,
@@ -44,8 +48,10 @@ from .schemas import (
     UpdateCourseRequest,
     CourseMaterial,
     AssignmentResponse,
+    MaterialSummary,
 )
 from .service import (
+    get_authenticated_client,
     CourseNotEditableError,
     CoursePersistenceNotConfigured,
     EnrollmentAuthenticationError,
