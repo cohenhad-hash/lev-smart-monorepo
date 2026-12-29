@@ -1,0 +1,149 @@
+.profile-page {
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+.profile-heading {
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.profile-heading h1 {
+  margin: 10px 0 6px;
+  color: var(--navy);
+  font-size: clamp(28px, 5vw, 36px);
+}
+
+.profile-heading p {
+  margin: 0;
+  color: #7b879b;
+  font-size: 14px;
+}
+
+.profile-card {
+  display: grid;
+  gap: 22px;
+  padding: clamp(22px, 5vw, 34px);
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  background: #fff;
+  box-shadow: 0 14px 40px #263b6809;
+}
+
+.profile-details {
+  display: grid;
+  gap: 0;
+  border: 1px solid #edf0f5;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.profile-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.profile-detail:last-child {
+  border-bottom: 0;
+}
+
+.profile-detail span {
+  color: #7b879b;
+  font-size: 12px;
+}
+
+.profile-detail strong {
+  color: #34425b;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.profile-field {
+  display: grid;
+  gap: 7px;
+}
+
+.profile-field label {
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile-field input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #e3e8f1;
+  border-radius: 10px;
+  background: #fff;
+  color: #273650;
+  font: inherit;
+  font-size: 14px;
+}
+
+.profile-field input:focus {
+  border-color: #9cafff;
+  outline: 3px solid #a8b8ff55;
+}
+
+.profile-field input[aria-invalid="true"] {
+  border-color: #c62828;
+}
+
+.profile-field input[aria-invalid="true"]:focus {
+  outline-color: #c6282855;
+}
+
+.profile-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.profile-submit {
+  min-height: 46px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--blue);
+  box-shadow: 0 8px 18px #4263eb30;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.2s;
+}
+
+.profile-submit:hover:not(:disabled) {
+  background: var(--blue-dark);
+}
+
+.profile-submit:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.profile-notice {
+  min-height: 20px;
+  margin: -12px 0 0;
+  color: #526484;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 520px) {
+  .profile-detail {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+}
