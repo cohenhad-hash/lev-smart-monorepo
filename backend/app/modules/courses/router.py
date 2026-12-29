@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from contextlib import contextmanager
-from urllib.parse import quote
 from uuid import UUID
+from datetime import datetime
 
 from fastapi import (
     APIRouter,
@@ -20,8 +20,6 @@ from postgrest.exceptions import APIError
 from supabase_auth.errors import AuthApiError
 from starlette.concurrency import run_in_threadpool
 
-from .material_storage import InvalidObject, StorageUnavailable, private_file
-from .materials import MaterialMissing, NotEnrolled, student_materials
 from .repository import (
     CourseFolderNotFoundError,
     CourseMaterialPermissionError,
@@ -45,10 +43,9 @@ from .schemas import (
     TopicCreate,
     UpdateCourseRequest,
     CourseMaterial,
-    MaterialSummary,
+    AssignmentResponse,
 )
 from .service import (
-    get_authenticated_client,
     CourseNotEditableError,
     CoursePersistenceNotConfigured,
     EnrollmentAuthenticationError,
@@ -76,6 +73,8 @@ from .service import (
     delete_material,
     MaterialUnavailableError,
     upload_course_material,
+    create_assignment,
+    get_assignments,
 )
 
 router = APIRouter(prefix="/api/courses", tags=["Courses"])
@@ -354,24 +353,110 @@ async def upload_course_material_route(
             detail="שמירת חומר הלימוד נכשלה.",
         ) from error
 
+@router.post(
+    "/{course_id}/assignments",
+    response_model=AssignmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_assignment_route(
+    course_id: UUID,
+    title: str = Form(...),
+    due_date: datetime = Form(...),
+    description: str | None = Form(None),
+    file: UploadFile | None = File(None),
+    access_token: str = Depends(require_access_token),
+):
+    attachment = None
+    if file is not None:
+        content = await file.read(MAX_COURSE_MATERIAL_SIZE_BYTES + 1)
+        if len(content) > MAX_COURSE_MATERIAL_SIZE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="גודל הקובץ חורג מהמגבלה של 25MB.",
+            )
+        attachment = (content, file.content_type, file.filename)
+
+    try:
+        with handle_course_errors("יצירת המטלה נכשלה."):
+            return await run_in_threadpool(
+                create_assignment,
+                access_token,
+                course_id,
+                title,
+                description,
+                due_date,
+                attachment,
+            )
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+
+
+@router.get(
+    "/{course_id}/assignments",
+    response_model=list[AssignmentResponse],
+    status_code=status.HTTP_200_OK,
+)
+def list_assignments_route(
+    course_id: UUID,
+    access_token: str = Depends(require_access_token),
+):
+    with handle_course_errors("לא ניתן לטעון את המטלות."):
+        return get_assignments(access_token, course_id)
+
+
 
 @router.post("/{course_id}/topics", response_model=CourseTopic, status_code=201)
 def create_topic_route(
     course_id: UUID,
     request: TopicCreate,
-    token: str = Depends(require_access_token),
+    access_token: str = Depends(require_access_token),
 ):
     with handle_course_errors("שמירת הנושא נכשלה."):
-        return create_topic(token, course_id, request)
+        return create_topic(access_token, course_id, request)
 
 
 @router.get("/{course_id}/topics", response_model=list[CourseTopic])
-def topics_route(
+def get_topics_route(
     course_id: UUID,
-    token: str = Depends(require_access_token),
+    access_token: str = Depends(require_access_token),
 ):
-    with handle_course_errors("טעינת הנושאים נכשלה."):
-        return get_topics(token, course_id)
+    with handle_course_errors("לא ניתן לטעון את הנושאים."):
+        return get_topics(access_token, course_id)
+
+
+@router.put("/{course_id}/materials/{material_id}", response_model=CourseMaterial)
+def update_material_route(
+    course_id: UUID,
+    material_id: UUID,
+    title: str | None = Form(default=None),
+    description: str | None = Form(default=None),
+    topic_id: UUID | None = Form(default=None),
+    file: UploadFile | None = File(default=None),
+    access_token: str = Depends(require_access_token),
+):
+    with handle_course_errors("עדכון החומר נכשל."):
+        new_file = None
+        if file is not None:
+            content = file.file.read()
+            new_file = (content, getattr(file, "content_type", None), file.filename or "file")
+        partial = {
+            "title": title,
+            "description": description,
+            "topic_id": str(topic_id) if topic_id else None,
+        }
+        updated = update_material(access_token, course_id, material_id, partial, new_file)
+        return updated
+
+
+@router.delete("/{course_id}/materials/{material_id}", status_code=204)
+def delete_material_route(
+    course_id: UUID,
+    material_id: UUID,
+    access_token: str = Depends(require_access_token),
+) -> Response:
+    with handle_course_errors("מחיקת החומר נכשלה."):
+        delete_material(access_token, course_id, material_id)
+        return Response(status_code=204)
 
 
 def load_materials(token: str, course_id: UUID, material_id: UUID | None = None, *, file_only=False, folders=False):
@@ -419,30 +504,3 @@ def material_file(course_id: UUID, material_id: UUID, download: bool = False,
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "sandbox; default-src 'none'",
     })
-
-
-@router.put("/{course_id}/materials/{material_id}", response_model=CourseMaterial)
-async def update_material_route(
-    course_id: UUID, material_id: UUID,
-    title: str | None = Form(None), description: str | None = Form(None),
-    topic_id: UUID | None = Form(None), file: UploadFile | None = File(None),
-    access_token: str = Depends(require_access_token),
-):
-    content = None
-    if file is not None:
-        data = await file.read(MAX_COURSE_MATERIAL_SIZE_BYTES + 1)
-        if len(data) > MAX_COURSE_MATERIAL_SIZE_BYTES:
-            raise HTTPException(413, "File is too large.")
-        content = (data, file.content_type, file.filename)
-    changes = {"title": title, "description": description,
-               "topic_id": str(topic_id) if topic_id is not None else None}
-    with handle_course_errors("עדכון חומר הלימוד נכשל."):
-        return await run_in_threadpool(update_material, access_token, course_id, material_id, changes, content)
-
-
-@router.delete("/{course_id}/materials/{material_id}", status_code=204)
-def delete_material_route(course_id: UUID, material_id: UUID, access_token: str = Depends(require_access_token)):
-    with handle_course_errors("מחיקת חומר הלימוד נכשלה."):
-        delete_material(access_token, course_id, material_id)
-    return Response(status_code=204)
-

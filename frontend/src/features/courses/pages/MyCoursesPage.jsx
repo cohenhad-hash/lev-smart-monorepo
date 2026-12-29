@@ -1,4 +1,6 @@
+import CourseTopics from "../components/CourseTopics.jsx";
 import StudentMaterials from "../components/StudentMaterials.jsx";
+import AssignmentsList from "../components/AssignmentsList.jsx";
 import { useEffect, useState } from "react";
 import { fetchMyCourses } from "../services/myCoursesService.js";
 
@@ -46,7 +48,13 @@ export default function MyCoursesPage({ accessToken }) {
                 מרצה: {course.lecturer_name || (!course.lecturer_email && "פרטי המרצה אינם זמינים")}
                 {course.lecturer_email && <bdi> {course.lecturer_email}</bdi>}
               </div>
+              <CourseTopics courseId={course.id} accessToken={accessToken} />
               <StudentMaterials courseId={course.id} accessToken={accessToken} />
+              <AssignmentsList
+                courseId={course.id}
+                accessToken={accessToken}
+                canCreate={course?.role === "lecturer" || course?.is_lecturer === true}
+              />
             </li>
           ))}
         </ul>
@@ -54,4 +62,3 @@ export default function MyCoursesPage({ accessToken }) {
     </section>
   );
 }
-

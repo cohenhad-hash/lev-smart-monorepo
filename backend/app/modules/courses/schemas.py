@@ -162,6 +162,19 @@ class CourseMaterial(BaseModel):
     file_url: str | None = None
 
 
+class AssignmentResponse(BaseModel):
+    id: UUID
+    course_id: UUID
+    title: str
+    description: str | None = None
+    due_date: datetime
+    attachment_path: str | None = None
+    attachment_url: str | None = None
+    created_by: UUID
+    created_at: datetime
+    updated_at: datetime
+
+
 class MaterialSummary(BaseModel):
     id: UUID
     title: str
@@ -170,4 +183,3 @@ class MaterialSummary(BaseModel):
     mime_type: str
     size_bytes: int = Field(ge=0)
     created_at: datetime
-

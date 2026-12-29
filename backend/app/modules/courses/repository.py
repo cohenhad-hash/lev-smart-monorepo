@@ -430,6 +430,34 @@ def delete_material_record(client: Client, course_id: UUID, material_id: UUID) -
     return True
 
 
+ASSIGNMENT_FIELDS = (
+    "id, course_id, title, description, due_date, "
+    "attachment_path, attachment_url, created_by, created_at, updated_at"
+)
+
+
+def insert_assignment(client: Client, payload: dict) -> dict:
+    result = (
+        client.table("assignments")
+        .insert(payload)
+        .select(ASSIGNMENT_FIELDS)
+        .execute()
+    )
+    return result.data[0]
+
+
+def list_assignments(client: Client, course_id: UUID) -> list[dict]:
+    return (
+        client.table("assignments")
+        .select(ASSIGNMENT_FIELDS)
+        .eq("course_id", str(course_id))
+        .order("due_date")
+        .order("created_at")
+        .execute()
+        .data
+    )
+
+
 def published_course(client: Client, course_id: UUID) -> bool:
     rows = client.table("courses").select("status").eq("course_id", str(course_id)).limit(1).execute().data
     return bool(rows) and str(rows[0].get("status")).lower() == "published"
@@ -452,4 +480,3 @@ def read_materials(
     if material_id is not None:
         return query.eq("id", str(material_id)).limit(1).execute().data
     return query.order("created_at", desc=True).order("id").execute().data
-
