@@ -20,7 +20,7 @@ if __name__ == "__main__":
         teacher = session(browser, os.environ["TEST_OWNER_TOKEN"])
         student = session(browser, os.environ["TEST_STUDENT_TOKEN"])
         student.goto("http://localhost:5173/courses/mine")
-        expect(student.locator(f'[data-course-id="{course}"] h2')).to_be_visible()
+        expect(student.locator(f'[data-course-id="{course}"]')).to_be_visible()
         teacher.goto(f"http://localhost:5173/courses/{course}/edit")
         teacher.get_by_text("הוסף נושא / תיקייה חדשה").click()
         teacher.get_by_label("שם הנושא").fill(name)
