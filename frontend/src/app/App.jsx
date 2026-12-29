@@ -16,6 +16,8 @@ import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
 import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
+import RoleProtectedRoute from "../features/auth/components/RoleProtectedRoute.jsx";
+import { PERMISSIONS } from "../features/auth/permissions.js";
 
 export default function App({ accessToken }) {
   return (
@@ -27,26 +29,56 @@ export default function App({ accessToken }) {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/student-dashboard" element={<StudentDashboardPage />} />
+          <Route
+            path="/student-dashboard"
+            element={
+              <RoleProtectedRoute requiredPermission={PERMISSIONS.VIEW_STUDENT_DASHBOARD}>
+                <StudentDashboardPage />
+              </RoleProtectedRoute>
+            }
+          />
 
           <Route
             path="/courses/student-picker"
-            element={<StudentPicker accessToken={accessToken} />}
+            element={
+              <RoleProtectedRoute requiredPermission={PERMISSIONS.MANAGE_STUDENTS}>
+                <StudentPicker accessToken={accessToken} />
+              </RoleProtectedRoute>
+            }
           />
           <Route
             path="/courses/mine"
-            element={<MyCoursesPage accessToken={accessToken} />}
+            element={
+              <RoleProtectedRoute requiredPermission={PERMISSIONS.VIEW_COURSES}>
+                <MyCoursesPage accessToken={accessToken} />
+              </RoleProtectedRoute>
+            }
           />
           <Route
             path="/courses/edit-demo"
-            element={<EditCoursePage />}
+            element={
+              <RoleProtectedRoute requiredPermission={PERMISSIONS.EDIT_COURSES}>
+                <EditCoursePage />
+              </RoleProtectedRoute>
+            }
           />
           <Route
             path="/courses/:courseId/edit"
-            element={<EditCoursePage accessToken={accessToken} />}
+            element={
+              <RoleProtectedRoute requiredPermission={PERMISSIONS.EDIT_COURSES}>
+                <EditCoursePage accessToken={accessToken} />
+              </RoleProtectedRoute>
+            }
           />
 
-          <Route path="/ai" element={<AIWorkspace />}>
+          <Route
+            path="/ai"
+            element={
+              <RoleProtectedRoute requiredPermission={PERMISSIONS.USE_AI}>
+                <AIWorkspace />
+              </RoleProtectedRoute>
+            }
+          >
             <Route index element={<Navigate to="chat" replace />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="evaluate" element={<EvaluationPage />} />
@@ -56,7 +88,14 @@ export default function App({ accessToken }) {
 
           <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
           <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
-          <Route path="/courses/create" element={<CreateCoursePage />} />
+          <Route
+            path="/courses/create"
+            element={
+              <RoleProtectedRoute requiredPermission={PERMISSIONS.CREATE_COURSES}>
+                <CreateCoursePage />
+              </RoleProtectedRoute>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>
