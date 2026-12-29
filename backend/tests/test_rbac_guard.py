@@ -59,7 +59,13 @@ def test_authenticated_user_without_permission_is_forbidden(
     response = client.get("/protected")
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "Forbidden"}
+    assert response.json() == {
+        "detail": {
+            "code": "FORBIDDEN",
+            "message": "You do not have permission to perform this action.",
+            "required_permission": Permission.ROLES_MANAGE.value,
+        }
+    }
 
 
 def test_unauthenticated_user_is_unauthorized(client_and_user_override):
@@ -82,7 +88,13 @@ def test_missing_or_unknown_role_is_forbidden(
     response = client.get("/protected")
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "Forbidden"}
+    assert response.json() == {
+        "detail": {
+            "code": "FORBIDDEN",
+            "message": "You do not have permission to perform this action.",
+            "required_permission": Permission.ROLES_MANAGE.value,
+        }
+    }
 
 
 @pytest.mark.parametrize(
@@ -103,4 +115,13 @@ def test_any_permission_allows_at_least_one_match_and_blocks_otherwise(
     if expected_status == 200:
         assert response.json() == current_user
     else:
-        assert response.json() == {"detail": "Forbidden"}
+        assert response.json() == {
+            "detail": {
+                "code": "FORBIDDEN",
+                "message": "You do not have permission to perform this action.",
+                "required_permission": [
+                    Permission.COURSES_VIEW.value,
+                    Permission.ASSIGNMENTS_VIEW.value,
+                ],
+            }
+        }
