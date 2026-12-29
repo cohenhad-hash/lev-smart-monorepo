@@ -26,6 +26,8 @@ from .repository import (
     get_material_for_edit,
     update_material_record,
     delete_material_record,
+    insert_assignment,
+    list_assignments,
 )
 from .schemas import (
     Course,
@@ -489,6 +491,15 @@ def _storage_public_url(client: Client, bucket: str, path: str) -> str | None:
         return res.get("publicURL") or res.get("publicUrl") or res.get("public_url")
     return str(res) if res else None
 
+def _storage_signed_url(client: Client, bucket: str, path: str, expires_in: int = 3600) -> str | None:
+    """Create a short-lived signed URL for a private object."""
+    res = client.storage.from_(bucket).create_signed_url(path, expires_in)
+    if isinstance(res, dict):
+        # supabase-py may return different key casings
+        return res.get("signedURL") or res.get("signedUrl") or res.get("signed_url") or res.get("url")
+    return str(res) if res else None
+
+
 
 def update_material(
     access_token: str,
@@ -559,3 +570,84 @@ def delete_material(
             _storage_remove(client, bucket, old_path)
         except Exception:
             pass
+
+
+def _assignments_bucket_name() -> str:
+    return os.getenv("SUPABASE_ASSIGNMENTS_BUCKET") or "course_assignments"
+
+
+def create_assignment(
+    access_token: str,
+    course_id: UUID,
+    title: str,
+    description: str | None,
+    due_date: datetime,
+    attachment: tuple[bytes, str | None, str | None] | None = None,
+) -> dict:
+    client, requester_id = get_authenticated_client(access_token)
+    _ensure_course_owner(client, course_id, requester_id)
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("יש להזין כותרת למטלה.")
+
+    attachment_path: str | None = None
+
+    if attachment is not None:
+        file_bytes, mime_type, filename = attachment
+        if not file_bytes:
+            raise ValueError("לא ניתן להעלות קובץ ריק.")
+        if not mime_type or mime_type not in _MATERIAL_MIME_EXTENSIONS:
+            raise ValueError("סוג הקובץ אינו נתמך. ניתן להעלות PDF, DOCX, PPTX, PNG או JPG.")
+        original_filename = Path((filename or "file").replace("\\", "/")).name
+        extension = Path(original_filename).suffix.lower()
+        if extension not in _MATERIAL_MIME_EXTENSIONS[mime_type]:
+            raise ValueError("סוג הקובץ אינו תואם לסיומת הקובץ.")
+
+        safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", original_filename).strip("._-")[:180]
+        if not safe_filename:
+            safe_filename = f"upload{extension}"
+
+        path = f"{course_id}/{uuid4()}-{safe_filename}"
+        bucket = _assignments_bucket_name()
+        _storage_upload(client, bucket, path, file_bytes, mime_type)
+        # נשמור רק את הנתיב בדאטה-בייס; לא נשתמש ב-public URL
+        attachment_path = path
+
+    # Ensure UTC ISO format for due_date
+    if due_date.tzinfo is None:
+        due_utc = due_date.replace(tzinfo=timezone.utc)
+    else:
+        due_utc = due_date.astimezone(timezone.utc)
+
+    payload = {
+        "course_id": str(course_id),
+        "title": title.strip(),
+        "description": description,
+        "due_date": due_utc.isoformat(),
+        "attachment_path": attachment_path,
+        "attachment_url": None,  # לא נשמור URL פומבי בטבלה
+        "created_by": str(requester_id),
+    }
+
+    record = insert_assignment(client, payload)
+
+    # החזרת Signed URL קצר-חיים למשתמש המורשה
+    if isinstance(record, dict) and record.get("attachment_path"):
+        signed = _storage_signed_url(client, _assignments_bucket_name(), record["attachment_path"])
+        record = {**record, "attachment_url": signed}
+
+    return record
+
+
+def get_assignments(access_token: str, course_id: UUID) -> list[dict]:
+    client = topic_client(access_token, course_id, writing=False)
+    rows = list_assignments(client, course_id)
+    bucket = _assignments_bucket_name()
+    result: list[dict] = []
+    for row in rows:
+        if isinstance(row, dict) and row.get("attachment_path"):
+            signed = _storage_signed_url(client, bucket, row["attachment_path"])
+            result.append({**row, "attachment_url": signed})
+        else:
+            result.append(row)
+    return result

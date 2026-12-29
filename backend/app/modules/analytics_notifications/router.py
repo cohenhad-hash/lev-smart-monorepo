@@ -1,7 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.modules.auth.security import get_current_user
 
+from .course_analytics_schemas import CourseAnalyticsResponse
+from .course_analytics_service import get_course_analytics
+from .deadline_reminder_schemas import (
+    DeadlineReminderNotification,
+    TriggerDeadlineRemindersRequest,
+    TriggerDeadlineRemindersResponse,
+)
+from .deadline_reminder_service import (
+    get_student_deadline_reminders,
+    trigger_deadline_reminders,
+)
 from .schemas import CacheHealthStatus, StudentProgressResponse
 from .service import (
     StudentNotFoundError,
@@ -9,21 +22,20 @@ from .service import (
     student_progress_service,
 )
 
-
 router = APIRouter(tags=["Analytics & Notifications"])
 
 
 @router.get("/api/analytics-notifications/health", response_model=CacheHealthStatus)
 def health_check() -> CacheHealthStatus:
-    status = analytics_notifications_cache_service.health_status()
+    health = analytics_notifications_cache_service.health_status()
     return CacheHealthStatus(
-        status=status["status"],
-        cache_provider=status["cache_provider"],
-        cache_enabled=status["cache_enabled"],
-        entry_count=status["entry_count"],
-        expired_entries_removed=status["expired_entries_removed"],
-        ttl_seconds=status["ttl_seconds"],
-        max_entries=status["max_entries"],
+        status=health["status"],
+        cache_provider=health["cache_provider"],
+        cache_enabled=health["cache_enabled"],
+        entry_count=health["entry_count"],
+        expired_entries_removed=health["expired_entries_removed"],
+        ttl_seconds=health["ttl_seconds"],
+        max_entries=health["max_entries"],
     )
 
 
@@ -73,3 +85,43 @@ def student_progress(
 )
 def student_dashboard(student_id: str) -> StudentProgressResponse:
     return _get_student_progress(student_id)
+
+
+@router.get(
+    "/api/courses/{course_id}/analytics",
+    response_model=CourseAnalyticsResponse,
+)
+def course_analytics(
+    course_id: str,
+    assignment_id: Optional[str] = Query(default=None, description="Optional assignment filter"),
+) -> CourseAnalyticsResponse:
+    cache_key = f"course_analytics:{course_id}:{assignment_id or 'all'}"
+    try:
+        data = analytics_notifications_cache_service.get_dashboard_data(
+            cache_key,
+            lambda: get_course_analytics(course_id, assignment_id=assignment_id).model_dump(),
+        )
+        return CourseAnalyticsResponse(**data)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post(
+    "/api/notifications/deadline-reminders/trigger",
+    response_model=TriggerDeadlineRemindersResponse,
+)
+def trigger_reminders_route(
+    payload: TriggerDeadlineRemindersRequest = TriggerDeadlineRemindersRequest(),
+) -> TriggerDeadlineRemindersResponse:
+    return trigger_deadline_reminders(
+        reference_time=payload.reference_time,
+        window_hours=payload.window_hours,
+    )
+
+
+@router.get(
+    "/api/students/{student_id}/notifications/deadline-reminders",
+    response_model=list[DeadlineReminderNotification],
+)
+def list_student_deadline_reminders(student_id: str) -> list[DeadlineReminderNotification]:
+    return get_student_deadline_reminders(student_id)

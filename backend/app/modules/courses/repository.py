@@ -428,3 +428,31 @@ def delete_material_record(client: Client, course_id: UUID, material_id: UUID) -
     )
     # If the row did not exist, the service will already have raised 404 on fetch.
     return True
+
+
+ASSIGNMENT_FIELDS = (
+    "id, course_id, title, description, due_date, "
+    "attachment_path, attachment_url, created_by, created_at, updated_at"
+)
+
+
+def insert_assignment(client: Client, payload: dict) -> dict:
+    result = (
+        client.table("assignments")
+        .insert(payload)
+        .select(ASSIGNMENT_FIELDS)
+        .execute()
+    )
+    return result.data[0]
+
+
+def list_assignments(client: Client, course_id: UUID) -> list[dict]:
+    return (
+        client.table("assignments")
+        .select(ASSIGNMENT_FIELDS)
+        .eq("course_id", str(course_id))
+        .order("due_date")
+        .order("created_at")
+        .execute()
+        .data
+    )
