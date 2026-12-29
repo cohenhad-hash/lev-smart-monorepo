@@ -54,7 +54,7 @@ def register_user(registration: RegistrationRequest) -> dict:
         "fullName": registration.fullName.strip(),
         "role": "user",
         "isLocked": False,
-        "twoFactorEnabled": False,
+        "twoFactorEnabled": True,
         "createdAt": datetime.now(timezone.utc).isoformat(),
     }
 
