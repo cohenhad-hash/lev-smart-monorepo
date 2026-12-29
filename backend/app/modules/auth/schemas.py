@@ -40,6 +40,18 @@ class ProfileUpdateRequest(BaseModel):
     fullName: str = Field(min_length=1, max_length=120)
 
 
+class ProfileEmailRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    newEmail: EmailStr
+
+
+class ProfileEmailVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
 class Verify2FARequest(BaseModel):
     email: str = Field(
         min_length=3,

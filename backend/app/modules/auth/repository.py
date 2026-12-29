@@ -17,6 +17,10 @@ class InvalidCredentialsError(Exception):
     pass
 
 
+class EmailAlreadyInUseError(Exception):
+    pass
+
+
 class AuthProviderUnavailableError(Exception):
     pass
 
@@ -126,6 +130,47 @@ def update_profile_by_id(
         )
     except (APIError, httpx.HTTPError) as exc:
         raise AuthProviderUnavailableError("Could not update the user profile.") from exc
+
+    rows = response.data or []
+    return rows[0] if rows else None
+
+
+def email_is_used_by_another_user(email: str, user_id: str) -> bool:
+    try:
+        response = (
+            _get_supabase_client()
+            .table("users")
+            .select("id")
+            .eq("email", email)
+            .neq("id", user_id)
+            .limit(1)
+            .execute()
+        )
+    except (APIError, httpx.HTTPError) as exc:
+        raise AuthProviderUnavailableError("Could not check email availability.") from exc
+
+    return bool(response.data)
+
+
+def update_profile_email_by_id(
+    user_id: str, email: str
+) -> dict[str, object] | None:
+    try:
+        response = (
+            _get_supabase_client()
+            .table("users")
+            .update({"email": email})
+            .eq("id", user_id)
+            .select("id,email,fullName,role,isLocked,twoFactorEnabled,createdAt")
+            .limit(1)
+            .execute()
+        )
+    except APIError as exc:
+        if exc.code == "23505":
+            raise EmailAlreadyInUseError from exc
+        raise AuthProviderUnavailableError("Could not update the user email.") from exc
+    except httpx.HTTPError as exc:
+        raise AuthProviderUnavailableError("Could not update the user email.") from exc
 
     rows = response.data or []
     return rows[0] if rows else None
