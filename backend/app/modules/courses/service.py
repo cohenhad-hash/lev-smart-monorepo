@@ -491,6 +491,7 @@ def _storage_public_url(client: Client, bucket: str, path: str) -> str | None:
         return res.get("publicURL") or res.get("publicUrl") or res.get("public_url")
     return str(res) if res else None
 
+
 def _storage_signed_url(client: Client, bucket: str, path: str, expires_in: int = 3600) -> str | None:
     """Create a short-lived signed URL for a private object."""
     res = client.storage.from_(bucket).create_signed_url(path, expires_in)
@@ -498,7 +499,6 @@ def _storage_signed_url(client: Client, bucket: str, path: str, expires_in: int 
         # supabase-py may return different key casings
         return res.get("signedURL") or res.get("signedUrl") or res.get("signed_url") or res.get("url")
     return str(res) if res else None
-
 
 
 def update_material(
@@ -570,7 +570,6 @@ def delete_material(
             _storage_remove(client, bucket, old_path)
         except Exception:
             pass
-
 
 def _assignments_bucket_name() -> str:
     return os.getenv("SUPABASE_ASSIGNMENTS_BUCKET") or "course_assignments"

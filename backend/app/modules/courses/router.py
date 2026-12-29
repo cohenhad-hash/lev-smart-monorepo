@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from contextlib import contextmanager
+from urllib.parse import quote
 from uuid import UUID
 from datetime import datetime
 
@@ -19,6 +20,9 @@ from httpx import RequestError
 from postgrest.exceptions import APIError
 from supabase_auth.errors import AuthApiError
 from starlette.concurrency import run_in_threadpool
+
+from .material_storage import InvalidObject, StorageUnavailable, private_file
+from .materials import MaterialMissing, NotEnrolled, student_materials
 
 from .repository import (
     CourseFolderNotFoundError,
@@ -44,8 +48,10 @@ from .schemas import (
     UpdateCourseRequest,
     CourseMaterial,
     AssignmentResponse,
+    MaterialSummary,
 )
 from .service import (
+    get_authenticated_client,
     CourseNotEditableError,
     CoursePersistenceNotConfigured,
     EnrollmentAuthenticationError,
@@ -457,3 +463,50 @@ def delete_material_route(
     with handle_course_errors("מחיקת החומר נכשלה."):
         delete_material(access_token, course_id, material_id)
         return Response(status_code=204)
+
+
+def load_materials(token: str, course_id: UUID, material_id: UUID | None = None, *, file_only=False, folders=False):
+    with handle_course_errors("Could not load course materials."):
+        client, user_id = get_authenticated_client(token)
+        try:
+            return student_materials(client, user_id, course_id, material_id, file_only=file_only, folders=folders)
+        except NotEnrolled as exc:
+            raise HTTPException(403, "Access to this course is restricted.") from exc
+        except MaterialMissing as exc:
+            raise HTTPException(404, "Material not found.") from exc
+
+
+@router.get("/{course_id}/materials", response_model=list[MaterialSummary])
+def materials_route(course_id: UUID, token: str = Depends(require_access_token)):
+    return load_materials(token, course_id)
+
+
+@router.get("/{course_id}/materials/folders", response_model=list[CourseTopic])
+def folders_route(course_id: UUID, token: str = Depends(require_access_token)):
+    return load_materials(token, course_id, folders=True)
+
+
+@router.get("/{course_id}/materials/{material_id}", response_model=MaterialSummary)
+def material_route(course_id: UUID, material_id: UUID, token: str = Depends(require_access_token)):
+    return load_materials(token, course_id, material_id)
+
+
+@router.get("/{course_id}/materials/{material_id}/file", response_class=Response)
+def material_file(course_id: UUID, material_id: UUID, download: bool = False,
+                  token: str = Depends(require_access_token)):
+    row = load_materials(token, course_id, material_id, file_only=True)
+    try:
+        name, mime, data = private_file(row, course_id, token)
+    except InvalidObject as exc:
+        raise HTTPException(404, "Material not found.") from exc
+    except (StorageUnavailable, RequestError) as exc:
+        raise HTTPException(503, "Storage unavailable.") from exc
+    if not download and not mime:
+        raise HTTPException(415, "Download this file to open it.")
+    mode = "attachment" if download else "inline"
+    return Response(data, media_type=mime or "application/octet-stream", headers={
+        "Content-Disposition": f"{mode}; filename*=UTF-8''{quote(name)}",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+    })

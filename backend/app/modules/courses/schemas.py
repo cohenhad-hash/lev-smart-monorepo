@@ -173,3 +173,13 @@ class AssignmentResponse(BaseModel):
     created_by: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class MaterialSummary(BaseModel):
+    id: UUID
+    title: str
+    original_filename: str
+    folder_id: UUID | None
+    mime_type: str
+    size_bytes: int = Field(ge=0)
+    created_at: datetime
