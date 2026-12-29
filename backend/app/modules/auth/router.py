@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.modules.auth.repository import (
     AuthProviderUnavailableError,
@@ -7,10 +7,15 @@ from app.modules.auth.repository import (
 from app.modules.auth.schemas import (
     LoginRequest,
     LoginResponse,
+    ProfileResponse,
     Verify2FARequest,
 )
-from app.modules.auth.security import create_access_token
-from app.modules.auth.service import authenticate_user, verify_two_factor_code
+from app.modules.auth.security import create_access_token, get_current_user
+from app.modules.auth.service import (
+    authenticate_user,
+    get_user_profile,
+    verify_two_factor_code,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -83,3 +88,36 @@ async def verify_2fa(request: Verify2FARequest) -> LoginResponse:
         message="2FA verified successfully",
         accessToken=access_token,
     )
+
+
+@router.get(
+    "/profile",
+    response_model=ProfileResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "Authentication required or token invalid"
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "User profile not found"},
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "Authentication service unavailable"
+        },
+    },
+)
+async def get_profile(
+    current_user: dict[str, object] = Depends(get_current_user),
+) -> ProfileResponse:
+    try:
+        profile = await get_user_profile(str(current_user["id"]))
+    except AuthProviderUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is unavailable.",
+        ) from None
+
+    if profile is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User profile not found.",
+        )
+
+    return ProfileResponse.model_validate(profile)

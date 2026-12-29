@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import secrets
 import time
@@ -6,6 +7,7 @@ from dataclasses import dataclass
 from app.modules.auth.repository import (
     AuthProviderUnavailableError,
     authenticate_credentials_in_db,
+    get_profile_by_id,
 )
 from app.modules.auth.schemas import UserSummary
 
@@ -51,6 +53,10 @@ async def authenticate_user(email: str, password: str) -> tuple[UserSummary, boo
         return user, True
 
     return user, False
+
+
+async def get_user_profile(user_id: str) -> dict[str, object] | None:
+    return await asyncio.to_thread(get_profile_by_id, user_id)
 
 
 def verify_two_factor_code(email: str, code: str) -> UserSummary:

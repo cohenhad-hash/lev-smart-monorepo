@@ -44,6 +44,10 @@ class AuthRoleSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         lookup.assert_not_called()
 
+    def test_profile_without_token_returns_401(self):
+        response = self.client.get("/api/auth/profile")
+        self.assertEqual(response.status_code, 401)
+
     def test_role_change_with_invalid_token_returns_401(self):
         response = self.client.patch(
             "/auth/role",
@@ -51,6 +55,48 @@ class AuthRoleSecurityTests(unittest.TestCase):
             json=self._role_payload(),
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_profile_with_invalid_token_returns_401(self):
+        response = self.client.get(
+            "/api/auth/profile",
+            headers={"Authorization": "Bearer invalid"},
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_profile_returns_only_the_authenticated_users_safe_fields(self):
+        profile = {
+            "id": ADMIN_ID,
+            "email": "admin@example.com",
+            "fullName": "Admin User",
+            "role": "admin",
+            "isLocked": False,
+            "twoFactorEnabled": False,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "passwordHash": "must-not-be-returned",
+        }
+        with self._admin_lookup(), patch(
+            "app.modules.auth.service.get_profile_by_id",
+            return_value=profile,
+        ) as get_profile:
+            response = self.client.get(
+                "/api/auth/profile",
+                headers={"Authorization": f"Bearer {self._token()}"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "id": ADMIN_ID,
+                "email": "admin@example.com",
+                "fullName": "Admin User",
+                "role": "admin",
+                "isLocked": False,
+                "twoFactorEnabled": False,
+                "createdAt": "2026-01-01T00:00:00Z",
+            },
+        )
+        get_profile.assert_called_once_with(ADMIN_ID)
 
     def test_non_admin_cannot_change_role(self):
         with patch(
@@ -120,6 +166,24 @@ class AuthRoleSecurityTests(unittest.TestCase):
                 "p_target_user_id": TARGET_ID,
                 "p_new_role": "student",
             },
+        )
+
+    def test_profile_repository_selects_only_safe_fields_for_user_id(self):
+        client = Mock()
+        client.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
+            {"id": ADMIN_ID}
+        ]
+
+        with patch.object(repository, "_get_supabase_client", return_value=client):
+            result = repository.get_profile_by_id(ADMIN_ID)
+
+        self.assertEqual(result, {"id": ADMIN_ID})
+        client.table.assert_called_once_with("users")
+        client.table.return_value.select.assert_called_once_with(
+            "id,email,fullName,role,isLocked,twoFactorEnabled,createdAt"
+        )
+        client.table.return_value.select.return_value.eq.assert_called_once_with(
+            "id", ADMIN_ID
         )
 
     def test_login_returns_signed_token_without_2fa(self):
