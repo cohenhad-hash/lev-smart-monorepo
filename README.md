@@ -16,6 +16,10 @@ Modular Monolith group project.
 ## Run
 docker compose up --build
 
+## Supabase
+- Apply `backend/app/modules/courses/migrations/001_create_courses.sql` and `backend/app/modules/courses/migrations/002_create_course_materials.sql` in the Supabase SQL editor.
+- Create a private Storage bucket named `course-materials`. Authenticated lecturers and assigned TAs upload course files through `POST /api/courses/{course_id}/materials` (PDF, DOCX, PPTX, PNG, or JPG; maximum 25MB).
+- Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in the root `.env` before starting Docker Compose. Keep the service-role key server-side; never expose it to the frontend.
 Copy `.env.example` to `.env` and configure the required values. `JWT_SECRET` must be a private value of at least 32 characters. `SUPABASE_SERVICE_ROLE_KEY` is backend-only and must never be exposed to the frontend. Keep both secrets out of source control.
 
 ## URLs
