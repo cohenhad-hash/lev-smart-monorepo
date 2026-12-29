@@ -1,8 +1,9 @@
 import { getCurrentUserRole, hasPermission } from "../permissions.js";
+import AccessDeniedPage from "../pages/AccessDeniedPage.jsx";
 
 export default function RoleProtectedRoute({
   requiredPermission,
-  unauthorizedFallback = <p role="alert">אין הרשאה לצפות בעמוד זה.</p>,
+  unauthorizedFallback = <AccessDeniedPage />,
   children,
 }) {
   return hasPermission(getCurrentUserRole(), requiredPermission)

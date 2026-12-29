@@ -17,6 +17,7 @@ import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
 import RoleProtectedRoute from "../features/auth/components/RoleProtectedRoute.jsx";
+import AccessDeniedPage from "../features/auth/pages/AccessDeniedPage.jsx";
 import { PERMISSIONS } from "../features/auth/permissions.js";
 
 export default function App({ accessToken }) {
@@ -29,6 +30,7 @@ export default function App({ accessToken }) {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/access-denied" element={<AccessDeniedPage />} />
           <Route
             path="/student-dashboard"
             element={
