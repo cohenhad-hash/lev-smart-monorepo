@@ -3,6 +3,7 @@ import CourseTopics from "../components/CourseTopics.jsx";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import CourseForm from "../components/CourseForm.jsx";
+import AssignmentsList from "../components/AssignmentsList.jsx";
 import {
   fetchCourseForEdit,
   saveCourseDetails,
@@ -94,6 +95,7 @@ function ConnectedCourseEditor({ courseId, accessToken }) {
 
       {course && <CourseTopics courseId={courseId} accessToken={accessToken} editable />}
       {course && <CourseMaterialUpload courseId={courseId} accessToken={accessToken} />}
+      {course && <AssignmentsList courseId={courseId} accessToken={accessToken} canCreate />}
       {course && (
         <CourseForm
           initialData={course}
