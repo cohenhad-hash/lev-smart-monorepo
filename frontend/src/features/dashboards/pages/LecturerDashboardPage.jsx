@@ -55,10 +55,11 @@ export default function LecturerDashboardPage() {
           <p className="ld-subtitle">שלום {data.lecturerName}, להלן סיכום הקורסים הפעילים שלך</p>
         </div>
 
-        <Link to="/courses/new" className="ld-create-btn">
+        <Link to="/courses/create" className="ld-create-btn">
           <span>+</span>
           <span>יצירת קורס חדש</span>
         </Link>
+
       </header>
 
       <section>

@@ -66,10 +66,17 @@ export default function StudentDashboardPage() {
           </p>
         </div>
 
-        <Link to="/chat" className="primary-button" aria-label="מעבר לעוזר ה-AI שלי">
-          <span>✦ ה־AI שלי</span>
-          <span>←</span>
-        </Link>
+        <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+          <Link to="/courses/mine" className="text-link" aria-label="מעבר לקורסים שלי">
+            <span>הקורסים שלי</span>
+            <span>←</span>
+          </Link>
+          <Link to="/chat" className="primary-button" aria-label="מעבר לעוזר ה-AI שלי">
+            <span>✦ ה־AI שלי</span>
+            <span>←</span>
+          </Link>
+        </div>
+
       </header>
 
       {/* אזור 1 + 2: ממוצע ציונים והתקדמות בהגשת מטלות */}
