@@ -20,6 +20,8 @@ export default function EvaluationResults({
   revisionNumber = 1,
   isUpdating = false,
   onUploadAgain,
+  onOpenChat,
+  chatMessageCount = 0,
 }) {
   const percentage = Math.max(0, Math.min(100, (result.total_score / result.max_score) * 100));
   const isUpdated = revisionNumber > 1 && Boolean(previousResult);
@@ -103,9 +105,25 @@ export default function EvaluationResults({
 
         <div className="results-footer">
           <p>ההערכה נוצרה על ידי AI. מומלץ לעבור על המשוב ולוודא שהוא מתאים להנחיות המטלה.</p>
-          <button type="button" className="primary-button" onClick={onUploadAgain} disabled={isUpdating}>
-            העלאת עבודה מתוקנת <span>↻</span>
-          </button>
+          <div className="results-footer-actions">
+            {onOpenChat && (
+              <button
+                type="button"
+                className="open-chat-button"
+                onClick={onOpenChat}
+                disabled={isUpdating}
+              >
+                <span aria-hidden="true">✦</span>
+                <span>פתח צ׳אט על העבודה</span>
+                {chatMessageCount > 0 && (
+                  <span className="open-chat-badge">{chatMessageCount}</span>
+                )}
+              </button>
+            )}
+            <button type="button" className="primary-button" onClick={onUploadAgain} disabled={isUpdating}>
+              העלאת עבודה מתוקנת <span>↻</span>
+            </button>
+          </div>
         </div>
       </div>
     </section>
