@@ -132,3 +132,15 @@ def test_api_non_blocking_under_200ms_and_metrics_endpoint():
     body = metrics_res.json()
     assert "queued_count" in body
     assert "failed_dlq_count" in body
+
+def test_enqueue_rejects_invalid_max_attempts():
+    for bad_value in (0, -1):
+        res = client.post(
+            "/api/notifications/jobs",
+            json={
+                "notification_type": "new_grade",
+                "payload": {"student_id": "s1"},
+                "max_attempts": bad_value,
+            },
+        )
+        assert res.status_code == 422

@@ -43,7 +43,7 @@ class EnqueueNotificationRequest(BaseModel):
     notification_type: str
     payload: Dict[str, Any]
     idempotency_key: Optional[str] = None
-    max_attempts: int = 3
+    max_attempts: int = Field(default=3, ge=1)
 
 
 class EnqueueNotificationResponse(BaseModel):
