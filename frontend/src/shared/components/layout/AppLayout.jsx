@@ -1,6 +1,12 @@
 import { NavLink } from "react-router-dom";
+import "./AppLayout.css";
 
-export default function AppLayout({ children }) {
+export default function AppLayout({
+  children,
+  accessToken,
+  isLoggingOut = false,
+  onLogout,
+}) {
   return (
     <div className="app-shell" dir="rtl">
       <header className="topbar">
@@ -17,6 +23,17 @@ export default function AppLayout({ children }) {
           <NavLink to="/courses/create" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
             <span className="nav-icon">▤</span><span>קורס חדש</span>
           </NavLink>
+          {accessToken && (
+            <button
+              type="button"
+              className="nav-link logout-button"
+              onClick={onLogout}
+              disabled={isLoggingOut}
+              aria-label="התנתקות"
+            >
+              {isLoggingOut ? "מתנתק…" : "התנתקות"}
+            </button>
+          )}
         </nav>
         <div className="topbar-note">סביבת למידה חכמה</div>
       </header>

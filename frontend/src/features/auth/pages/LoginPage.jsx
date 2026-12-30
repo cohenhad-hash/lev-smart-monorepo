@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { loginUser } from "../services/authService.js";
+import {
+  AUTH_USER_KEY,
+  PENDING_2FA_EMAIL_KEY,
+  loginUser,
+} from "../services/authService.js";
 import "./LoginPage.css";
-
-const PENDING_2FA_EMAIL_KEY = "lev_smart_pending_2fa_email";
-const AUTH_USER_KEY = "lev_smart_user";
 
 export default function LoginPage() {
   const navigate = useNavigate();
