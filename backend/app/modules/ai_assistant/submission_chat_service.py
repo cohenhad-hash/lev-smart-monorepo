@@ -7,6 +7,8 @@ from google import genai
 from google.genai import types
 from supabase import Client, create_client
 
+from app.modules.auth.token_revocation import is_token_revoked
+
 from .submission_chat_prompts import build_submission_chat_prompt
 from .submission_chat_repository import (
     StoredMessage,
@@ -60,6 +62,8 @@ def _try_verify_team1_jwt(access_token: str) -> str | None:
         sub = payload.get("sub")
         if isinstance(sub, str):
             UUID(sub)
+            if is_token_revoked(access_token):
+                raise SubmissionChatAuthError("Authentication is required.")
             return sub
     except (jwt.InvalidTokenError, ValueError):
         return None
