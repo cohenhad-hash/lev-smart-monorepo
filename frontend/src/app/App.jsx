@@ -17,20 +17,21 @@ import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
 import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
-
+import LecturerDashboardPage from "../features/dashboards/pages/LecturerDashboardPage.jsx";
+import CoursePage from "../features/courses/pages/CoursePage.jsx";
 export default function App({ accessToken }) {
   return (
     <BrowserRouter>
       <AppLayout>
         <Routes>
           <Route path="/" element={<HomePage accessToken={accessToken} />} />
-          <Route path="/" element={<HomePage />} />
+          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/lecturer-dashboard" element={<LecturerDashboardPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/student-dashboard" element={<StudentDashboardPage />} />
-
           <Route
             path="/courses/student-picker"
             element={<StudentPicker accessToken={accessToken} />}
@@ -59,6 +60,7 @@ export default function App({ accessToken }) {
           <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
           <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
           <Route path="/courses/create" element={<CreateCoursePage />} />
+          <Route path="/courses/:courseId" element={<CoursePage accessToken={accessToken} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>

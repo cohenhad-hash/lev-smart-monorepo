@@ -1,8 +1,11 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import FileUpload from "../components/FileUpload.jsx";
 import EvaluationResults from "../components/EvaluationResults.jsx";
+import SubmissionChatDrawer from "../components/SubmissionChatDrawer.jsx";
 import { evaluateAssignment, uploadSubmission } from "../services/aiService.js";
 import "./EvaluationPage.css";
+
+const CHAT_SESSION_PREFIX = "lev-smart-submission-chat:";
 
 const INITIAL_CRITERIA = [
   {
@@ -33,6 +36,9 @@ export default function EvaluationPage() {
   const [previousResult, setPreviousResult] = useState(null);
   const [submittedFileInfo, setSubmittedFileInfo] = useState(null);
   const [revisionNumber, setRevisionNumber] = useState(0);
+  const [chatViewState, setChatViewState] = useState("closed");
+  const [chatId, setChatId] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState(null);
@@ -52,7 +58,6 @@ const submissionIdRef = useRef(createSubmissionId());
     setError("");
     setUploadError("");
     setUploadStatus(null);
-    setResult(null);
   }
 
   async function handleUploadOnly() {
@@ -84,6 +89,19 @@ const submissionIdRef = useRef(createSubmissionId());
       setIsUploading(false);
     }
   }
+
+  useEffect(() => {
+    const key = `${CHAT_SESSION_PREFIX}${submissionIdRef.current}`;
+    if (!chatId && chatMessages.length === 0) return;
+    try {
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ chatId, messages: chatMessages })
+      );
+    } catch {
+      // Ignore storage quota errors in private browsing modes.
+    }
+  }, [chatId, chatMessages]);
   function updateCriterion(id, field, value) {
     setCriteria((current) =>
       current.map((criterion) =>
@@ -350,7 +368,7 @@ function handleUploadRevised() {
               </>
             )}
           </button>
-ì        </form>
+        </form>
 
         <aside className="evaluation-side-panel">
           <div className="side-panel-art">
@@ -397,8 +415,29 @@ function handleUploadRevised() {
               setUploadStatus(null);
               handleUploadRevised();
             }}
+            onOpenChat={() => setChatViewState("open")}
+            chatMessageCount={chatMessages.length}
           />
         </div>
+      )}
+
+      {result && (
+        <SubmissionChatDrawer
+          viewState={chatViewState}
+          onMinimize={() => setChatViewState("minimized")}
+          onExpand={() => setChatViewState("open")}
+          onClose={() => setChatViewState("closed")}
+          submissionId={result.submission_id || submissionIdRef.current}
+          submissionFilename={submittedFileInfo?.name || null}
+          assignmentDescription={assignmentDescription}
+          criteria={criteria}
+          evaluation={result}
+          revisionNumber={revisionNumber}
+          chatId={chatId}
+          onChatIdChange={setChatId}
+          messages={chatMessages}
+          onMessagesChange={setChatMessages}
+        />
       )}
     </div>
   );

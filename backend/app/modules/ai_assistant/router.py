@@ -30,6 +30,7 @@ from .repository import (
     Role,
     StoredFileNotFoundError,
 )
+from .submission_chat_repository import submission_context_cache
 
 router = APIRouter(prefix="/api/ai", tags=["AI Assistant"])
 
@@ -80,12 +81,18 @@ async def evaluate(
         criteria_data = json.loads(criteria_json)
         criteria = [EvaluationCriteria(**item) for item in criteria_data]
 
-        return await evaluate_assignment(
+        result = await evaluate_assignment(
             assignment=assignment,
             assignment_description=assignment_description,
             criteria=criteria,
             submission_id=submission_id,
         )
+        submission_context_cache.save(
+            result.submission_id,
+            filename=assignment.filename,
+            extracted_text=assignment.extracted_text,
+        )
+        return result
 
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Invalid criteria JSON")
