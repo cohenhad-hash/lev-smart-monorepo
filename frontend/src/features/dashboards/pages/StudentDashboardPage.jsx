@@ -81,6 +81,15 @@ export default function StudentDashboardPage() {
           </div>
           <div className="sd-big-number">{averageGrade}</div>
           <p className="sd-subtitle">ממוצע משוקלל בכל הקורסים הפעילים</p>
+          <div style={{ marginTop: "12px" }}>
+            <Link
+              to="/student-grades"
+              className="text-link"
+              aria-label="מעבר לניתוח ציונים אישי"
+            >
+              לניתוח הציונים המלא <span>←</span>
+            </Link>
+          </div>
         </article>
 
         <article className="sd-card">
