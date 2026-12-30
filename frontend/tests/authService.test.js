@@ -8,6 +8,7 @@ import {
   getAccessToken,
   logoutUser,
 } from "../src/features/auth/services/authService.js";
+import { getProtectedRouteRedirect } from "../src/features/auth/services/authRoutePolicy.js";
 
 function installSessionStorage(t, initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -94,4 +95,18 @@ test("logout without a token still clears auth state without calling the server"
 
   assert.equal(fetchCalled, false);
   assert.equal(storage.getItem(AUTH_USER_KEY), null);
+});
+
+test("a fresh guard check after logout keeps protected routes closed", async (t) => {
+  installSessionStorage(t, {
+    [AUTH_TOKEN_KEY]: "current-token",
+    [AUTH_USER_KEY]: "user-state",
+  });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ success: true }));
+
+  await logoutUser();
+
+  const refreshedAccessToken = getAccessToken();
+  assert.equal(refreshedAccessToken, null);
+  assert.equal(getProtectedRouteRedirect(refreshedAccessToken), "/login");
 });
