@@ -5,7 +5,7 @@ from typing import Any, Callable, Dict, Optional
 from .cache import analytics_cache
 from .dashboard_mocks import load_dashboard_data
 
-
+from uuid import uuid4
 logger = logging.getLogger(__name__)
 
 UNPUBLISHED_ASSIGNMENT_STATUSES = {
@@ -310,3 +310,94 @@ class StudentProgressService:
 
 
 student_progress_service = StudentProgressService()
+
+
+class NotificationNotFoundError(Exception):
+    pass
+
+
+class NotificationService:
+    """Manages student notifications (e.g. new grade alerts)."""
+
+    def __init__(self) -> None:
+        self._notifications: list[Dict[str, Any]] = []
+
+    def create_notification(
+        self,
+        user_id: str,
+        title: str,
+        message: str,
+        notification_type: str = "new_grade",
+        related_assignment_id: Optional[str] = None,
+        related_course_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        notification = {
+            "id": str(uuid4()),
+            "userId": user_id,
+            "type": notification_type,
+            "title": title,
+            "message": message,
+            "isRead": False,
+            "relatedAssignmentId": related_assignment_id,
+            "relatedCourseId": related_course_id,
+            "createdAt": _utc_now(),
+        }
+        self._notifications.insert(0, notification)
+        return notification
+
+    def create_new_grade_notification(
+        self,
+        student_id: str,
+        assignment_title: str,
+        grade: float | int,
+        assignment_id: Optional[str] = None,
+        course_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Creates a new_grade notification and invalidates student progress cache."""
+        analytics_notifications_cache_service.invalidate_student_progress(student_id)
+        return self.create_notification(
+            user_id=student_id,
+            notification_type="new_grade",
+            title="פורסם ציון חדש",
+            message=f"התקבל ציון {grade} במטלה '{assignment_title}'.",
+            related_assignment_id=assignment_id,
+            related_course_id=course_id,
+        )
+
+    def get_user_notifications(self, user_id: str) -> Dict[str, Any]:
+        user_notifications = [
+            notification
+            for notification in self._notifications
+            if notification["userId"] == user_id
+        ]
+        unread_count = sum(
+            not notification["isRead"] for notification in user_notifications
+        )
+        return {
+            "notifications": user_notifications,
+            "unreadCount": unread_count,
+        }
+
+    def mark_as_read(self, notification_id: str, user_id: str) -> Dict[str, Any]:
+        for notification in self._notifications:
+            if (
+                notification["id"] == notification_id
+                and notification["userId"] == user_id
+            ):
+                notification["isRead"] = True
+                return notification
+        raise NotificationNotFoundError
+
+    def mark_all_as_read(self, user_id: str) -> int:
+        updated_count = 0
+        for notification in self._notifications:
+            if notification["userId"] == user_id and not notification["isRead"]:
+                notification["isRead"] = True
+                updated_count += 1
+        return updated_count
+
+    def clear(self) -> None:
+        self._notifications.clear()
+
+
+notification_service = NotificationService()

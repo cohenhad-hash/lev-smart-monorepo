@@ -15,10 +15,17 @@ from .deadline_reminder_service import (
     get_student_deadline_reminders,
     trigger_deadline_reminders,
 )
-from .schemas import CacheHealthStatus, StudentProgressResponse
+from .schemas import (
+    CacheHealthStatus,
+    NotificationListResponse,
+    NotificationResponse,
+    StudentProgressResponse,
+)
 from .service import (
+    NotificationNotFoundError,
     StudentNotFoundError,
     analytics_notifications_cache_service,
+    notification_service,
     student_progress_service,
 )
 
@@ -125,3 +132,82 @@ def trigger_reminders_route(
 )
 def list_student_deadline_reminders(student_id: str) -> list[DeadlineReminderNotification]:
     return get_student_deadline_reminders(student_id)
+
+
+def _require_authenticated_user_id(current_user: dict[str, object]) -> str:
+    user_id = current_user.get("id")
+    if not isinstance(user_id, str) or not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+    return user_id
+
+
+@router.get(
+    "/api/notifications",
+    response_model=NotificationListResponse,
+)
+def list_my_notifications(
+    current_user: dict[str, object] = Depends(get_current_user),
+) -> NotificationListResponse:
+    user_id = _require_authenticated_user_id(current_user)
+    return NotificationListResponse(
+        **notification_service.get_user_notifications(user_id)
+    )
+
+
+@router.patch(
+    "/api/notifications/{notification_id}/read",
+    response_model=NotificationResponse,
+)
+def mark_notification_as_read(
+    notification_id: str,
+    current_user: dict[str, object] = Depends(get_current_user),
+) -> NotificationResponse:
+    user_id = _require_authenticated_user_id(current_user)
+    try:
+        notification = notification_service.mark_as_read(
+            notification_id=notification_id,
+            user_id=user_id,
+        )
+        return NotificationResponse(**notification)
+    except NotificationNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Notification not found.",
+        ) from None
+
+
+@router.patch("/api/notifications/read-all")
+def mark_all_notifications_as_read(
+    current_user: dict[str, object] = Depends(get_current_user),
+) -> dict[str, int]:
+    user_id = _require_authenticated_user_id(current_user)
+    updated_count = notification_service.mark_all_as_read(user_id)
+    return {"updatedCount": updated_count}
+
+@router.post(
+    "/api/students/{student_id}/notifications/new-grade",
+    response_model=NotificationResponse | None,
+    status_code=status.HTTP_201_CREATED,
+)
+def trigger_new_grade_notification(
+    student_id: str,
+    assignment_title: str = Query(...),
+    grade: float = Query(...),
+    assignment_id: Optional[str] = Query(default=None),
+    course_id: Optional[str] = Query(default=None),
+    previous_grade: Optional[float] = Query(default=None),
+) -> NotificationResponse | None:
+    notification = notification_service.create_new_grade_notification(
+        student_id=student_id,
+        assignment_title=assignment_title,
+        grade=grade,
+        assignment_id=assignment_id,
+        course_id=course_id,
+        previous_grade=previous_grade,
+    )
+    if notification is None:
+        return None
+    return NotificationResponse(**notification)

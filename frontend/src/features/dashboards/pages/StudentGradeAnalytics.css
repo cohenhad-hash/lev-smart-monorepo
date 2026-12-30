@@ -1,0 +1,230 @@
+.grades-page {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 24px;
+    font-family: system-ui, -apple-system, sans-serif;
+    color: #1f2937;
+  }
+  
+  .grades-status {
+    text-align: center;
+    padding: 40px;
+    font-size: 1.1rem;
+  }
+  
+  .grades-error {
+    color: #dc2626;
+  }
+  
+  .grades-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  
+  .back-link {
+    display: inline-block;
+    margin-bottom: 8px;
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 500;
+  }
+  
+  .grades-header h1 {
+    margin: 0 0 6px;
+    font-size: 1.8rem;
+  }
+  
+  .grades-subtitle {
+    margin: 0;
+    color: #4b5563;
+  }
+  
+  .filter-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  
+  .filter-box select {
+    padding: 8px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 0.95rem;
+  }
+  
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  
+  .kpi-card {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  }
+  
+  .kpi-label {
+    color: #6b7280;
+    font-size: 0.9rem;
+  }
+  
+  .kpi-value {
+    font-size: 1.9rem;
+    color: #1d4ed8;
+  }
+  
+  .chart-section,
+  .table-section {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  }
+  
+  .chart-section h2,
+  .table-section h2 {
+    margin-top: 0;
+    font-size: 1.2rem;
+  }
+  
+  .chart-wrapper {
+    overflow-x: auto;
+  }
+  
+  .grades-chart {
+    width: 100%;
+    max-width: 720px;
+    display: block;
+    margin: 0 auto;
+  }
+  
+  .chart-point {
+    cursor: pointer;
+  }
+  
+  .table-wrapper {
+    overflow-x: auto;
+  }
+  
+  .grades-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: right;
+  }
+  
+  .grades-table th,
+  .grades-table td {
+    padding: 12px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  
+  .grades-table th {
+    background: #f9fafb;
+    color: #374151;
+  }
+  
+  .course-code {
+    color: #6b7280;
+    font-size: 0.85rem;
+  }
+  
+  .grade-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-weight: 700;
+  }
+  
+  .actions-cell {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  
+  .feedback-btn {
+    background: #f3f4f6;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+  
+  .feedback-btn:hover {
+    background: #e5e7eb;
+  }
+  
+  .assignment-link {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 500;
+  }
+  
+  .feedback-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  
+  .feedback-modal {
+    background: #fff;
+    border-radius: 12px;
+    max-width: 480px;
+    width: 100%;
+    padding: 24px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+  }
+  
+  .modal-meta {
+    color: #4b5563;
+    margin-top: 4px;
+  }
+  
+  .modal-feedback-box {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 14px;
+    margin: 16px 0;
+  }
+  
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  
+  .assignment-link-primary {
+    background: #2563eb;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 8px;
+    text-decoration: none;
+  }
+  
+  .close-btn {
+    background: #e5e7eb;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
