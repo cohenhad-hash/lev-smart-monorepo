@@ -21,6 +21,15 @@ from .service import (
     analytics_notifications_cache_service,
     student_progress_service,
 )
+from .notification_job_schemas import (
+    EnqueueNotificationRequest,
+    EnqueueNotificationResponse,
+    JobStatus,
+    NotificationJob,
+    QueueMetricsResponse,
+)
+from .notification_queue_service import notification_queue_service
+
 
 router = APIRouter(tags=["Analytics & Notifications"])
 
@@ -125,3 +134,49 @@ def trigger_reminders_route(
 )
 def list_student_deadline_reminders(student_id: str) -> list[DeadlineReminderNotification]:
     return get_student_deadline_reminders(student_id)
+
+@router.post(
+    "/api/notifications/jobs",
+    response_model=EnqueueNotificationResponse,
+    status_code=202,
+)
+async def enqueue_notification_job(
+    payload: EnqueueNotificationRequest,
+) -> EnqueueNotificationResponse:
+    notification_queue_service.start_worker()
+    job, deduplicated = notification_queue_service.enqueue(
+        notification_type=payload.notification_type,
+        payload=payload.payload,
+        idempotency_key=payload.idempotency_key,
+        max_attempts=payload.max_attempts,
+    )
+    msg = (
+        "Duplicate job ignored (idempotency key already seen)."
+        if deduplicated
+        else "Notification job queued for asynchronous processing."
+    )
+    return EnqueueNotificationResponse(
+        job_id=job.job_id,
+        status=job.status,
+        deduplicated=deduplicated,
+        message=msg,
+    )
+
+
+@router.get(
+    "/api/notifications/jobs/metrics",
+    response_model=QueueMetricsResponse,
+)
+def get_notification_queue_metrics() -> QueueMetricsResponse:
+    return notification_queue_service.get_metrics()
+
+
+@router.get(
+    "/api/notifications/jobs/{job_id}",
+    response_model=NotificationJob,
+)
+def get_notification_job_status(job_id: str) -> NotificationJob:
+    job = notification_queue_service.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found")
+    return job
