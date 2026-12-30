@@ -19,11 +19,19 @@ export default function CoursePage({ accessToken }) {
   // TODO: remove mock preview before final merge
   const roleFromQuery = (searchParams.get("role") || "lecturer").toLowerCase();
   const mockRole = roleFromQuery === "student" ? "student" : "lecturer";
-  const forcedMock = !accessToken || courseId === "demo";
+  // מצב דמו מופעל אך ורק כאשר מזהה הקורס הוא "demo"
+  const forcedMock = courseId === "demo";
 
   useEffect(() => {
-    if (!accessToken || forcedMock) {
+    if (forcedMock) {
       setLoading(false);
+      setError("");
+      return;
+    }
+    if (!accessToken) {
+      setCourse(null);
+      setLoading(false);
+      setError("הקורס לא נמצא או שאין לך הרשאה לצפות בו");
       return;
     }
     if (initialCourse && (initialCourse.id === courseId || initialCourse.course_id === courseId)) {
@@ -42,7 +50,12 @@ export default function CoursePage({ accessToken }) {
         if (!active) return;
         const found =
           rows?.find?.((c) => c.id === courseId || c.course_id === courseId) || null;
-        setCourse(found);
+        if (!found) {
+          setCourse(null);
+          setError("הקורס לא נמצא או שאין לך הרשאה לצפות בו");
+        } else {
+          setCourse(found);
+        }
       })
       .catch((err) => {
         if (active) setError(err?.message || "לא ניתן לטעון את פרטי הקורס.");
@@ -57,7 +70,7 @@ export default function CoursePage({ accessToken }) {
     };
   }, [accessToken, courseId, forcedMock, initialCourse]);
 
-  const isMock = forcedMock || (!loading && !course);
+  const isMock = forcedMock;
 
   const mockCourse = useMemo(
     () =>
@@ -108,7 +121,7 @@ export default function CoursePage({ accessToken }) {
 
   return (
     <section className="page" dir="rtl">
-      {!accessToken && <p>מצב תצוגה: דמו (אין התחברות)</p>}
+      {isMock && <p>מצב דמו</p>}
       {accessToken && loading && <p role="status">טוען פרטי קורס…</p>}
       {error && !isMock && <p role="alert">{error}</p>}
 
@@ -143,7 +156,7 @@ export default function CoursePage({ accessToken }) {
         </>
       )}
 
-      {!loading && !theCourse && <p>הקורס לא נמצא בין הקורסים שלך.</p>}
+      {!loading && !theCourse && !isMock && <p>הקורס לא נמצא או שאין לך הרשאה לצפות בו</p>}
     </section>
   );
 }

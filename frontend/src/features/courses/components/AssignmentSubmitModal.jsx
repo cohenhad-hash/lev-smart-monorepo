@@ -2,7 +2,8 @@ import { useState } from "react";
 import "./Assignments.css";
 
 /**
- * מודאל הגשה לסטודנטים (ללא קריאת API בפועל בדמו).
+ * מודאל הגשה לסטודנטים.
+ * שימו לב: במצב דמו ההגשה מקומית בלבד ואינה מעלה קבצים לשרת (אין קריאת API פעילה).
  * Props:
  * - open: boolean
  * - onClose: () => void
@@ -84,6 +85,10 @@ export default function AssignmentSubmitModal({
               </label>
 
               {error && <p className="error" role="alert">{error}</p>}
+
+              <p style={{ fontSize: 12, color: "#666", marginTop: 8 }}>
+                מצב דמו: ההגשה אינה נשלחת לשרת בשלב זה
+              </p>
 
               <div className="actions">
                 <button type="submit" disabled={submitting}>
