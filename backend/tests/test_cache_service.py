@@ -2,6 +2,7 @@ from importlib import import_module
 import sys
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -83,6 +84,41 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
             1.5,
             f"Dashboard load took {elapsed_seconds:.3f} seconds.",
         )
+
+    def test_bounded_size_evicts_oldest_entry(self) -> None:
+        cache = cache_module.InMemoryTTLCache(
+            ttl_seconds=60,
+            max_entries=2,
+            enabled=True,
+        )
+
+        cache.set("oldest", "one")
+        time.sleep(0.001)
+        cache.set("middle", "two")
+        time.sleep(0.001)
+        cache.set("newest", "three")
+
+        self.assertIsNone(cache.get("oldest"))
+        self.assertEqual(cache.get("middle"), "two")
+        self.assertEqual(cache.get("newest"), "three")
+
+    def test_concurrent_access_is_thread_safe(self) -> None:
+        cache = cache_module.InMemoryTTLCache(
+            ttl_seconds=60,
+            max_entries=100,
+            enabled=True,
+        )
+
+        def write_and_read(index: int) -> bool:
+            key = f"thread-key-{index}"
+            cache.set(key, index)
+            return cache.get(key) == index
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            results = list(executor.map(write_and_read, range(100)))
+
+        self.assertTrue(all(results))
+        self.assertEqual(cache.status()["entry_count"], 100)
 
     def test_missing_key_is_not_found(self) -> None:
         missing_key = f"{self.key}-missing"

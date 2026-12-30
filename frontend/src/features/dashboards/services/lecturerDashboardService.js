@@ -1,48 +1,82 @@
-const MOCK_LECTURER_DASHBOARD = {
-    lecturerId: "mock-lecturer-1",
-    lecturerName: "ד\"ר יוסי כהן",
-    courses: [
-      {
-        id: "course-101",
-        code: "CS301",
-        title: "הנדסת תוכנה בעידן ה-AI",
-        semester: "סמסטר א׳ תשפ״ז",
-        studentsCount: 48,
-        averageGrade: 87.4,
-        submissionRate: 92,
-      },
-      {
-        id: "course-102",
-        code: "CS204",
-        title: "מבני נתונים ואלגוריתמים",
-        semester: "סמסטר א׳ תשפ״ז",
-        studentsCount: 64,
-        averageGrade: 81.2,
-        submissionRate: 85,
-      },
-      {
-        id: "course-103",
-        code: "CS410",
-        title: "מערכות הפעלה",
-        semester: "סמסטר א׳ תשפ״ז",
-        studentsCount: 35,
-        averageGrade: 84.9,
-        submissionRate: 78,
-      },
-    ],
-  };
-  
-  export async function getLecturerDashboardData(lecturerId = "mock-lecturer-1") {
-    try {
-      const response = await fetch(`/api/lecturers/${lecturerId}/dashboard`);
-      if (!response.ok) {
-        throw new Error("Backend endpoint not ready yet");
-      }
-      return await response.json();
-    } catch {
-      // Fallback to Sprint 1 mock data until backend API is connected
-      return new Promise((resolve) => {
-        setTimeout(() => resolve(MOCK_LECTURER_DASHBOARD), 200);
-      });
-    }
+const API_BASE_URL = import.meta.env?.VITE_API_URL || "http://localhost:8000";
+
+function resolveAccessToken() {
+  return sessionStorage.getItem("lev_smart_access_token")
+    || sessionStorage.getItem("accessToken");
+}
+
+function clearAccessToken() {
+  sessionStorage.removeItem("lev_smart_access_token");
+  sessionStorage.removeItem("accessToken");
+}
+
+function resolveLecturerId(token) {
+  if (!token) return null;
+  try {
+    return JSON.parse(atob(token.split(".")[1])).sub || null;
+  } catch {
+    return null;
   }
+}
+
+async function parseError(response) {
+  try {
+    const body = await response.json();
+    if (typeof body?.detail === "string" && body.detail) return body.detail;
+  } catch {
+    // Ignore non-JSON error responses.
+  }
+  return "אירעה שגיאה בטעינת לוח הבקרה למרצה.";
+}
+
+export async function getLecturerDashboardData(lecturerId) {
+  const token = resolveAccessToken();
+  const resolvedLecturerId = lecturerId || resolveLecturerId(token);
+  if (!token) throw new Error("יש להתחבר כדי לצפות בלוח הבקרה.");
+  if (!resolvedLecturerId) throw new Error("לא ניתן לזהות את המרצה המחובר.");
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/lecturers/${encodeURIComponent(resolvedLecturerId)}/dashboard`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (response.status === 401 || response.status === 403) {
+    clearAccessToken();
+    const error = new Error("החיבור פג תוקף.");
+    error.status = response.status;
+    throw error;
+  }
+  if (response.status === 503) {
+    const error = new Error("שירות נתוני השרת אינו זמין כרגע.");
+    error.status = response.status;
+    throw error;
+  }
+  if (!response.ok) throw new Error(await parseError(response));
+  return response.json();
+}
+
+export async function getCourseAnalytics(courseId, assignmentId) {
+  const token = resolveAccessToken();
+  if (!token) throw new Error("יש להתחבר כדי לצפות בנתוני הקורס.");
+  if (!courseId) throw new Error("לא נבחר קורס.");
+
+  const query = assignmentId
+    ? `?assignment_id=${encodeURIComponent(assignmentId)}`
+    : "";
+  const response = await fetch(
+    `${API_BASE_URL}/api/courses/${encodeURIComponent(courseId)}/analytics${query}`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (response.status === 401 || response.status === 403) {
+    clearAccessToken();
+    const error = new Error("החיבור פג תוקף.");
+    error.status = response.status;
+    throw error;
+  }
+  if (response.status === 503) {
+    const error = new Error("שירות נתוני השרת אינו זמין כרגע.");
+    error.status = response.status;
+    throw error;
+  }
+  if (!response.ok) throw new Error(await parseError(response));
+  return response.json();
+}

@@ -5,8 +5,9 @@ from .course_analytics_schemas import (
     CourseAnalyticsResponse,
     GradeDistributionBin,
 )
+from .repository import load_dashboard_data
 
-# Default mock dataset for course analytics (can be swapped with DB repository later)
+# Test-only fallback dataset. Production analytics must supply repository data.
 MOCK_COURSES: List[Dict[str, Any]] = [
     {
         "course_id": "10000000-0000-0000-0000-000000000001",
@@ -97,15 +98,34 @@ def get_course_analytics(
     assignments: Optional[List[Dict[str, Any]]] = None,
     submissions: Optional[List[Dict[str, Any]]] = None,
 ) -> CourseAnalyticsResponse:
-    courses_data = courses if courses is not None else MOCK_COURSES
-    assignments_data = assignments if assignments is not None else MOCK_ASSIGNMENTS
-    submissions_data = submissions if submissions is not None else MOCK_SUBMISSIONS
+    source = None
+    if any(value is None for value in (courses, assignments, submissions)):
+        source = load_dashboard_data()
+        courses_data = courses if courses is not None else source["courses"]
+        assignments_data = (
+            assignments if assignments is not None else source["assignments"]
+        )
+        submissions_data = (
+            submissions if submissions is not None else source["submissions"]
+        )
+    else:
+        courses_data = courses
+        assignments_data = assignments
+        submissions_data = submissions
 
     course = next((c for c in courses_data if c["course_id"] == course_id), None)
     if course is None:
         raise ValueError(f"Course '{course_id}' not found")
 
-    total_students = len(course.get("enrolled_student_ids", []))
+    enrolled_ids = []
+    if source is not None:
+        enrolled_ids = [
+            row.get("user_id")
+            for row in source.get("course_enrollments", [])
+            if row.get("course_id") == course_id
+            and str(row.get("role") or "").lower() == "student"
+        ]
+    total_students = len(set(enrolled_ids or course.get("enrolled_student_ids", [])))
     course_assignments = [a for a in assignments_data if a["course_id"] == course_id]
 
     if assignment_id is not None:

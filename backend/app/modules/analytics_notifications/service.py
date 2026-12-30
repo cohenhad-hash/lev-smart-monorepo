@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional
 
 from .cache import analytics_cache
-from .dashboard_mocks import load_dashboard_data
+from .repository import load_dashboard_data
 
 
 logger = logging.getLogger(__name__)
@@ -21,12 +21,20 @@ class StudentNotFoundError(Exception):
     pass
 
 
+class AnalyticsDataError(Exception):
+    pass
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
 def student_progress_cache_key(student_id: str) -> str:
     return f"student_dashboard:{student_id}"
+
+
+def lecturer_dashboard_cache_key(lecturer_id: str) -> str:
+    return f"lecturer_dashboard:{lecturer_id}"
 
 
 class AnalyticsNotificationsCacheService:
@@ -51,9 +59,28 @@ class AnalyticsNotificationsCacheService:
         """Invalidate one dashboard cache entry after its source data changes."""
         self.delete(key)
 
+    def invalidate_by_prefix(self, prefix: str) -> int:
+        """Invalidate all cache entries matching a stable key prefix."""
+        try:
+            return analytics_cache.delete_by_prefix(prefix)
+        except Exception:
+            logger.warning(
+                "Dashboard cache prefix invalidation failed for %s.",
+                prefix,
+                exc_info=True,
+            )
+            return 0
+
     def invalidate_student_progress(self, student_id: str) -> None:
         """Invalidate one student's cached progress payload."""
-        self.delete(student_progress_cache_key(student_id))
+        try:
+            self.delete(student_progress_cache_key(student_id))
+        except Exception:
+            logger.warning(
+                "Student progress cache invalidation failed for %s.",
+                student_id,
+                exc_info=True,
+            )
 
     def clear(self) -> None:
         analytics_cache.clear()
@@ -95,6 +122,100 @@ class AnalyticsNotificationsCacheService:
 analytics_notifications_cache_service = AnalyticsNotificationsCacheService()
 
 
+def _is_submitted(submission: Dict[str, Any]) -> bool:
+    if submission.get("status") == "submitted":
+        return True
+    return bool(submission.get("submitted_at"))
+
+
+def _build_lecturer_dashboard(
+    lecturer_id: str,
+) -> Dict[str, Any]:
+    data = load_dashboard_data()
+    lecturer = next(
+        (
+            user
+            for user in data["users"]
+            if str(user.get("id") or "") == lecturer_id
+            and str(user.get("role") or "").lower() in {"lecturer", "admin"}
+        ),
+        None,
+    )
+    if lecturer is None:
+        raise StudentNotFoundError
+
+    enrollments = data.get("course_enrollments", [])
+    assignments = data.get("assignments", [])
+    submissions = data.get("submissions", [])
+    courses = []
+    for course in data.get("courses", []):
+        if str(course.get("lecturer_id") or "") != lecturer_id:
+            continue
+        course_id = str(course.get("course_id") or "")
+        student_ids = {
+            str(row.get("user_id") or "")
+            for row in enrollments
+            if str(row.get("course_id") or "") == course_id
+            and str(row.get("role") or "").lower() == "student"
+        }
+        course_assignment_ids = {
+            str(row.get("assignment_id") or "")
+            for row in assignments
+            if str(row.get("course_id") or "") == course_id
+        }
+        course_submissions = [
+            row
+            for row in submissions
+            if str(row.get("course_id") or "") == course_id
+            and str(row.get("assignment_id") or "") in course_assignment_ids
+        ]
+        submitted_ids = {
+            str(row.get("student_id") or "")
+            for row in course_submissions
+            if _is_submitted(row)
+        }
+        grades = [
+            float(row["grade"])
+            for row in course_submissions
+            if row.get("grade") is not None
+        ]
+        students_count = len(student_ids)
+        courses.append(
+            {
+                "id": course_id,
+                "code": str(course.get("course_code") or ""),
+                "title": str(course.get("title") or ""),
+                "semester": str(course.get("semester") or ""),
+                "studentsCount": students_count,
+                "averageGrade": (
+                    round(sum(grades) / len(grades), 2) if grades else None
+                ),
+                "submissionRate": (
+                    round(len(submitted_ids) / students_count * 100, 2)
+                    if students_count
+                    else 0.0
+                ),
+            }
+        )
+
+    return {
+        "lecturerId": lecturer_id,
+        "lecturerName": str(lecturer.get("fullName") or ""),
+        "courses": courses,
+    }
+
+
+class LecturerDashboardService:
+    def get_lecturer_dashboard(self, lecturer_id: str) -> Dict[str, Any]:
+        return analytics_notifications_cache_service.get_dashboard_data(
+            lecturer_dashboard_cache_key(lecturer_id),
+            lambda: _build_lecturer_dashboard(lecturer_id),
+        )
+
+
+lecturer_dashboard_service = LecturerDashboardService()
+
+
 class StudentProgressService:
     """Builds the shared progress payload used by dashboard and grade views."""
 
@@ -104,13 +225,37 @@ class StudentProgressService:
             lambda: self._load_student_progress(student_id),
         )
 
-    def invalidate_after_submission(self, student_id: str) -> None:
-        """Call after a submission write to refresh the student's progress."""
+    def invalidate_after_submission(
+        self,
+        student_id: str,
+        course_id: Optional[str] = None,
+        assignment_id: Optional[str] = None,
+    ) -> None:
+        """Invalidate dashboard data affected by a successful submission write."""
         analytics_notifications_cache_service.invalidate_student_progress(student_id)
+        analytics_notifications_cache_service.invalidate_by_prefix(
+            "lecturer_dashboard:"
+        )
+        if course_id:
+            analytics_notifications_cache_service.invalidate_by_prefix(
+                f"course_analytics:{course_id}:"
+            )
 
-    def invalidate_after_grade_update(self, student_id: str) -> None:
-        """Call after a grade write to refresh the student's progress."""
+    def invalidate_after_grade_update(
+        self,
+        student_id: str,
+        course_id: Optional[str] = None,
+        assignment_id: Optional[str] = None,
+    ) -> None:
+        """Invalidate dashboard data affected by a successful grade update."""
         analytics_notifications_cache_service.invalidate_student_progress(student_id)
+        analytics_notifications_cache_service.invalidate_by_prefix(
+            "lecturer_dashboard:"
+        )
+        if course_id:
+            analytics_notifications_cache_service.invalidate_by_prefix(
+                f"course_analytics:{course_id}:"
+            )
 
     @staticmethod
     def _calculate_progress_percentage(
@@ -137,6 +282,13 @@ class StudentProgressService:
         if parsed.tzinfo is None:
             return parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
+
+    @classmethod
+    def _format_utc(cls, value: Any) -> str:
+        parsed = cls._parse_datetime(value)
+        if parsed is None:
+            return str(value or "")
+        return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
     @classmethod
     def _is_submitted(cls, submission: Optional[Dict[str, Any]]) -> bool:
@@ -178,10 +330,47 @@ class StudentProgressService:
         if student is None:
             raise StudentNotFoundError
 
+        enrolled_course_ids = {
+            str(course_id)
+            for course_id in student.get("enrolledCourseIds", [])
+            if str(course_id)
+        }
+        for enrollment in data.get("course_enrollments", []):
+            if (
+                str(enrollment.get("user_id") or "") == student_id
+                and str(enrollment.get("role") or "").lower() == "student"
+            ):
+                course_id = str(enrollment.get("course_id") or "")
+                if course_id:
+                    enrolled_course_ids.add(course_id)
+
+        courses = [
+            course
+            for course in data.get("courses", [])
+            if str(course.get("course_id") or "") in enrolled_course_ids
+        ]
+        courses_by_id = {
+            str(course.get("course_id") or ""): course
+            for course in courses
+        }
+
+        assignment_course_ids = {
+            str(assignment.get("assignment_id") or ""): str(
+                assignment.get("course_id") or ""
+            )
+            for assignment in data.get("assignments", [])
+        }
         student_submissions = [
             submission
-            for submission in data["submissions"]
-            if submission["student_id"] == student_id
+            for submission in data.get("submissions", [])
+            if str(submission.get("student_id") or "") == student_id
+            and (
+                str(submission.get("course_id") or "")
+                or assignment_course_ids.get(
+                    str(submission.get("assignment_id") or ""), ""
+                )
+            )
+            in enrolled_course_ids
         ]
         submissions_by_assignment: Dict[str, list[Dict[str, Any]]] = {}
         for submission in student_submissions:
@@ -201,17 +390,15 @@ class StudentProgressService:
         submitted_assignment_ids = set(submitted_submissions_by_assignment)
         assignments = [
             assignment
-            for assignment in data["assignments"]
+            for assignment in data.get("assignments", [])
+            if str(assignment.get("course_id") or "") in enrolled_course_ids
             if str(assignment.get("status", "published")).strip().lower()
             not in UNPUBLISHED_ASSIGNMENT_STATUSES
         ]
-        courses_by_id = {
-            course["course_id"]: course for course in data["courses"]
-        }
         grades = [
-            submission["grade"]
+            float(submission["grade"])
             for submission in student_submissions
-            if submission["grade"] is not None
+            if submission.get("grade") is not None
         ]
         submitted_count = sum(
             assignment["assignment_id"] in submitted_assignment_ids
@@ -223,11 +410,12 @@ class StudentProgressService:
             len(assignments),
         )
         course_progress = []
-        for course in data["courses"]:
+        for course in courses:
             course_assignments = [
                 assignment
                 for assignment in assignments
-                if assignment["course_id"] == course["course_id"]
+                if str(assignment.get("course_id") or "")
+                == str(course.get("course_id") or "")
             ]
             course_submitted_count = sum(
                 assignment["assignment_id"] in submitted_assignment_ids
@@ -241,6 +429,7 @@ class StudentProgressService:
                 {
                     "courseId": course["course_id"],
                     "courseName": course["title"],
+                    "courseCode": course.get("course_code", ""),
                     "submittedCount": course_submitted_count,
                     "pendingCount": len(course_assignments)
                     - course_submitted_count,
@@ -264,9 +453,45 @@ class StudentProgressService:
             for assignment in assignments
         ]
 
+        upcoming_assignments = [
+            {
+                "id": assignment["assignment_id"],
+                "title": assignment["title"],
+                "courseName": courses_by_id.get(
+                    assignment["course_id"], {}
+                ).get("title", ""),
+                "dueDate": self._format_utc(assignment.get("due_date")),
+                "status": "באיחור"
+                if self._classify_assignment_status(
+                    assignment,
+                    submitted_submissions_by_assignment.get(
+                        assignment["assignment_id"]
+                    ),
+                    now,
+                )
+                == "overdue"
+                else "לא התחיל",
+                "statusCode": self._classify_assignment_status(
+                    assignment,
+                    submitted_submissions_by_assignment.get(
+                        assignment["assignment_id"]
+                    ),
+                    now,
+                ),
+            }
+            for assignment in assignments
+            if assignment["assignment_id"] not in submitted_assignment_ids
+        ]
+        upcoming_assignments.sort(
+            key=lambda assignment: self._parse_datetime(assignment["dueDate"])
+            or datetime.max.replace(tzinfo=timezone.utc)
+        )
+
         return {
             "student": student,
-            "averageGrade": sum(grades) / len(grades) if grades else None,
+            "averageGrade": (
+                round(sum(grades) / len(grades), 2) if grades else None
+            ),
             "assignmentsProgress": {
                 "submitted": submitted_count,
                 "total": len(assignments),
@@ -277,35 +502,7 @@ class StudentProgressService:
             },
             "courseProgress": course_progress,
             "assignmentStatuses": assignment_statuses,
-            "upcomingAssignments": [
-                {
-                    "id": assignment["assignment_id"],
-                    "title": assignment["title"],
-                    "courseName": courses_by_id.get(
-                        assignment["course_id"], {}
-                    ).get("title", ""),
-                    "dueDate": assignment["due_date"],
-                    "status": "באיחור"
-                    if self._classify_assignment_status(
-                        assignment,
-                        submitted_submissions_by_assignment.get(
-                            assignment["assignment_id"]
-                        ),
-                        now,
-                    )
-                    == "overdue"
-                    else "לא התחיל",
-                    "statusCode": self._classify_assignment_status(
-                        assignment,
-                        submitted_submissions_by_assignment.get(
-                            assignment["assignment_id"]
-                        ),
-                        now,
-                    ),
-                }
-                for assignment in assignments
-                if assignment["assignment_id"] not in submitted_assignment_ids
-            ],
+            "upcomingAssignments": upcoming_assignments,
         }
 
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getStudentDashboardData } from "../services/studentDashboardService.js";
 import "./StudentDashboard.css";
@@ -7,32 +7,29 @@ export default function StudentDashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [authExpired, setAuthExpired] = useState(false);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    setAuthExpired(false);
+    try {
+      const result = await getStudentDashboardData();
+      setData(result);
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        setAuthExpired(true);
+      } else {
+        setError(err?.message || "אירעה שגיאה בטעינת לוח הבקרה.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-
-    async function loadDashboard() {
-      try {
-        const result = await getStudentDashboardData();
-        if (isMounted) {
-          setData(result);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setError("אירעה שגיאה בטעינת לוח הבקרה.");
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    }
-
     loadDashboard();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  }, [loadDashboard]);
 
   if (loading) {
     return (
@@ -42,15 +39,43 @@ export default function StudentDashboardPage() {
     );
   }
 
-  if (error || !data) {
+  if (authExpired) {
     return (
       <div className="page student-dashboard-page">
-        <p role="alert">{error || "לא נמצאו נתונים להצגה."}</p>
+        <p role="alert">החיבור פג תוקף. יש להתחבר מחדש כדי לצפות בלוח הבקרה.</p>
+        <Link to="/login" className="primary-button">התחברות</Link>
       </div>
     );
   }
 
-  const { student, averageGrade, assignmentsProgress, upcomingAssignments } = data;
+  if (error || !data) {
+    return (
+      <div className="page student-dashboard-page">
+        <p role="alert">לא הצלחנו לטעון את נתוני לוח הבקרה.</p>
+        <p>זהו כשל זמני בטעינה. נסו שוב בעוד מספר רגעים.</p>
+        <button type="button" className="primary-button" onClick={loadDashboard}>
+          נסה שוב
+        </button>
+      </div>
+    );
+  }
+
+  const {
+    student,
+    averageGrade,
+    assignmentsProgress,
+    upcomingAssignments,
+    assignmentStatuses = [],
+    courseProgress = [],
+  } = data;
+  const assignmentStatusById = new Map(
+    assignmentStatuses.map((status) => [status.assignmentId, status.status])
+  );
+  const statusLabels = {
+    submitted: "הוגש",
+    open: "פתוח",
+    overdue: "באיחור",
+  };
 
   return (
     <div className="page student-dashboard-page">
@@ -79,7 +104,9 @@ export default function StudentDashboardPage() {
             <h2>ממוצע ציונים</h2>
             <span>★</span>
           </div>
-          <div className="sd-big-number">{averageGrade}</div>
+          <div className="sd-big-number">
+            {averageGrade === null ? "אין ציונים" : averageGrade}
+          </div>
           <p className="sd-subtitle">ממוצע משוקלל בכל הקורסים הפעילים</p>
         </article>
 
@@ -107,6 +134,37 @@ export default function StudentDashboardPage() {
         </article>
       </section>
 
+      <section className="sd-card" aria-label="הקורסים שלי">
+        <div className="sd-card-header">
+          <h2>הקורסים שלי</h2>
+          <span className="sd-subtitle">{courseProgress.length} קורסים</span>
+        </div>
+        {courseProgress.length === 0 ? (
+          <p className="sd-subtitle">עדיין לא משויכים לך קורסים.</p>
+        ) : (
+          <ul className="sd-courses-list">
+            {courseProgress.map((course) => (
+              <li key={course.courseId} className="sd-course-item">
+                <strong>{course.courseName}</strong>
+                {course.courseCode && <bdi> · {course.courseCode}</bdi>}
+                <span className="sd-subtitle">
+                  {course.submittedCount ?? 0} / {(course.submittedCount ?? 0) + (course.pendingCount ?? 0)}
+                  {" · "}
+                  {course.progressPercentage ?? 0}% הוגשו
+                </span>
+                <Link
+                  to="/"
+                  className="text-link"
+                  aria-label={`צפייה בקורס ${course.courseName}`}
+                >
+                  צפייה בקורס
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {/* אזור 3 + 4: רשימת מטלות קרובות + מעבר לעמוד המטלה */}
       <section className="sd-card" aria-label="מטלות קרובות">
         <div className="sd-card-header">
@@ -121,20 +179,25 @@ export default function StudentDashboardPage() {
             {upcomingAssignments.map((task) => (
               <li key={task.id} className="sd-assignment-item">
                 <div className="sd-assignment-info">
-                  <h3>{task.title}</h3>
+                  <h3>
+                    {task.title}
+                    <span className="sd-badge">
+                      {statusLabels[assignmentStatusById.get(task.id) || task.statusCode]
+                        || task.status}
+                    </span>
+                  </h3>
                   <span className="sd-assignment-meta">
                     קורס: {task.courseName} | תאריך הגשה: {task.dueDate}
                   </span>
                 </div>
 
                 <div className="sd-assignment-actions">
-                  <span className="sd-badge">{task.status}</span>
                   <Link
-                    to={`/assignments/${task.id}`}
+                    to="/"
                     className="text-link"
-                    aria-label={`מעבר למטלה ${task.title}`}
+                    aria-label={`צפייה במטלה ${task.title}`}
                   >
-                    לעמוד המטלה <span>←</span>
+                    צפייה במטלה
                   </Link>
                 </div>
               </li>

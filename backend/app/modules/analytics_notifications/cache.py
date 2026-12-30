@@ -46,6 +46,7 @@ def _get_bool_setting(name: str, default: bool) -> bool:
 class _CacheEntry:
     value: Any
     expires_at: float
+    created_at: float
 
 
 class InMemoryTTLCache:
@@ -136,18 +137,31 @@ class InMemoryTTLCache:
             if key not in self._entries and len(self._entries) >= self.max_entries:
                 oldest_key = min(
                     self._entries,
-                    key=lambda entry_key: self._entries[entry_key].expires_at,
+                    key=lambda entry_key: self._entries[entry_key].created_at,
                 )
                 del self._entries[oldest_key]
 
-            self._entries[key] = _CacheEntry(value=value, expires_at=expires_at)
+            now = time.monotonic()
+            self._entries[key] = _CacheEntry(
+                value=value,
+                expires_at=now + effective_ttl,
+                created_at=now,
+            )
 
     def set_default_ttl(self, ttl_seconds: int) -> None:
-        self.ttl_seconds = max(ttl_seconds, MIN_ANALYTICS_CACHE_TTL_SECONDS)
+        with self._lock:
+            self.ttl_seconds = max(ttl_seconds, MIN_ANALYTICS_CACHE_TTL_SECONDS)
 
     def delete(self, key: str) -> None:
         with self._lock:
             self._entries.pop(key, None)
+
+    def delete_by_prefix(self, prefix: str) -> int:
+        with self._lock:
+            keys = [key for key in self._entries if key.startswith(prefix)]
+            for key in keys:
+                del self._entries[key]
+            return len(keys)
 
     def clear(self) -> None:
         with self._lock:

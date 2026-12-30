@@ -38,6 +38,7 @@ class AssignmentProgress(BaseModel):
 class CourseProgress(BaseModel):
     courseId: str
     courseName: str
+    courseCode: str = ""
     submittedCount: int
     pendingCount: int
     progressPercentage: int = Field(ge=0, le=100)
@@ -65,3 +66,19 @@ class StudentProgressResponse(BaseModel):
     courseProgress: list[CourseProgress]
     assignmentStatuses: list[AssignmentStatus]
     upcomingAssignments: list[UpcomingAssignment]
+
+
+class LecturerCourseSummary(BaseModel):
+    id: str
+    code: str
+    title: str
+    semester: str
+    studentsCount: int
+    averageGrade: float | None
+    submissionRate: float
+
+
+class LecturerDashboardResponse(BaseModel):
+    lecturerId: str
+    lecturerName: str
+    courses: list[LecturerCourseSummary]
