@@ -17,7 +17,6 @@ import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
 import LecturerDashboardPage from "../features/dashboards/pages/LecturerDashboardPage.jsx";
-import StudentGradeAnalyticsPage from "../features/dashboards/pages/StudentGradeAnalyticsPage.jsx";
 export default function App({ accessToken }) {
   return (
     <BrowserRouter>
@@ -30,7 +29,6 @@ export default function App({ accessToken }) {
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/student-dashboard" element={<StudentDashboardPage />} />
-          <Route path="/student-grades" element={<StudentGradeAnalyticsPage />} />
           <Route
             path="/courses/student-picker"
             element={<StudentPicker accessToken={accessToken} />}
@@ -60,7 +58,6 @@ export default function App({ accessToken }) {
           <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
           <Route path="/courses/create" element={<CreateCoursePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-          <Route path="/student-grades" element={<StudentGradeAnalyticsPage />} />
         </Routes>
       </AppLayout>
     </BrowserRouter>
