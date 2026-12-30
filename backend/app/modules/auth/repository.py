@@ -44,7 +44,7 @@ async def authenticate_credentials_in_db(email: str, password: str) -> dict[str,
         response = (
             _get_supabase_client()
             .table("users")
-            .select("id, email, passwordHash, twoFactorEnabled, isLocked")
+            .select("id, email, role, passwordHash, twoFactorEnabled, isLocked")
             .eq("email", normalized_email)
             .limit(1)
             .execute()
@@ -71,12 +71,18 @@ async def authenticate_credentials_in_db(email: str, password: str) -> dict[str,
 
     user_id = user_row.get("id")
     user_email = user_row.get("email")
-    if not isinstance(user_id, str) or not isinstance(user_email, str):
+    user_role = user_row.get("role")
+    if (
+        not isinstance(user_id, str)
+        or not isinstance(user_email, str)
+        or not isinstance(user_role, str)
+    ):
         raise AuthProviderUnavailableError
 
     return {
         "id": user_id,
         "email": user_email,
+        "role": user_role,
         "twoFactorEnabled": bool(user_row.get("twoFactorEnabled", False)),
     }
 
