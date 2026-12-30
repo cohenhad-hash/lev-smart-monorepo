@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getLecturerDashboardData } from "../services/lecturerDashboardService.js";
 import "./LecturerDashboard.css";
@@ -7,33 +7,61 @@ export default function LecturerDashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [authExpired, setAuthExpired] = useState(false);
+  const [serverUnavailable, setServerUnavailable] = useState(false);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    setAuthExpired(false);
+    setServerUnavailable(false);
+    try {
+      setData(await getLecturerDashboardData());
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        setAuthExpired(true);
+      } else if (err?.status === 503) {
+        setServerUnavailable(true);
+      } else {
+        setError(err?.message || "אירעה שגיאה בטעינת לוח הבקרה למרצה.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-
-    getLecturerDashboardData()
-      .then((result) => {
-        if (isMounted) {
-          setData(result);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          setError(err?.message || "אירעה שגיאה בטעינת לוח הבקרה למרצה.");
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    loadDashboard();
+  }, [loadDashboard]);
 
   if (loading) {
     return (
       <div className="ld-page">
         <div className="ld-state-box">טוען נתוני קורסים...</div>
+      </div>
+    );
+  }
+
+  if (authExpired) {
+    return (
+      <div className="ld-page">
+        <div className="ld-state-box" role="alert">
+          החיבור פג תוקף. יש להתחבר מחדש כדי לצפות בלוח הבקרה.
+          <Link to="/login" className="ld-create-btn">התחברות</Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (serverUnavailable) {
+    return (
+      <div className="ld-page">
+        <div className="ld-state-box" role="alert">
+          שירות נתוני השרת אינו זמין כרגע.
+          <button type="button" className="ld-create-btn" onClick={loadDashboard}>
+            נסה שוב
+          </button>
+        </div>
       </div>
     );
   }
@@ -55,7 +83,7 @@ export default function LecturerDashboardPage() {
           <p className="ld-subtitle">שלום {data.lecturerName}, להלן סיכום הקורסים הפעילים שלך</p>
         </div>
 
-        <Link to="/courses/new" className="ld-create-btn">
+        <Link to="/courses/create" className="ld-create-btn">
           <span>+</span>
           <span>יצירת קורס חדש</span>
         </Link>

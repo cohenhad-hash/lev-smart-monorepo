@@ -5,6 +5,11 @@ function resolveAccessToken() {
     || sessionStorage.getItem("accessToken");
 }
 
+function clearAccessToken() {
+  sessionStorage.removeItem("lev_smart_access_token");
+  sessionStorage.removeItem("accessToken");
+}
+
 function resolveStudentId(token) {
   if (!token) return null;
   try {
@@ -34,6 +39,12 @@ export async function getStudentDashboardData(studentId) {
     `${API_BASE_URL}/api/students/${encodeURIComponent(resolvedStudentId)}/dashboard`,
     { headers: { Authorization: `Bearer ${token}` } }
   );
+  if (response.status === 401 || response.status === 403) {
+    clearAccessToken();
+    const error = new Error("החיבור פג תוקף.");
+    error.status = response.status;
+    throw error;
+  }
   if (!response.ok) throw new Error(await parseError(response));
   return response.json();
 }

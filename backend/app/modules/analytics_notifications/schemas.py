@@ -38,6 +38,7 @@ class AssignmentProgress(BaseModel):
 class CourseProgress(BaseModel):
     courseId: str
     courseName: str
+    courseCode: str = ""
     submittedCount: int
     pendingCount: int
     progressPercentage: int = Field(ge=0, le=100)

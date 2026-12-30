@@ -1,8 +1,13 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_BASE_URL = import.meta.env?.VITE_API_URL || "http://localhost:8000";
 
 function resolveAccessToken() {
   return sessionStorage.getItem("lev_smart_access_token")
     || sessionStorage.getItem("accessToken");
+}
+
+function clearAccessToken() {
+  sessionStorage.removeItem("lev_smart_access_token");
+  sessionStorage.removeItem("accessToken");
 }
 
 function resolveLecturerId(token) {
@@ -34,6 +39,17 @@ export async function getLecturerDashboardData(lecturerId) {
     `${API_BASE_URL}/api/lecturers/${encodeURIComponent(resolvedLecturerId)}/dashboard`,
     { headers: { Authorization: `Bearer ${token}` } }
   );
+  if (response.status === 401 || response.status === 403) {
+    clearAccessToken();
+    const error = new Error("החיבור פג תוקף.");
+    error.status = response.status;
+    throw error;
+  }
+  if (response.status === 503) {
+    const error = new Error("שירות נתוני השרת אינו זמין כרגע.");
+    error.status = response.status;
+    throw error;
+  }
   if (!response.ok) throw new Error(await parseError(response));
   return response.json();
 }

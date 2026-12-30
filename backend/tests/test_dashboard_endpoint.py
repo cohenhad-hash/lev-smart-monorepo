@@ -30,7 +30,9 @@ class StudentDashboardEndpointTest(unittest.TestCase):
     def setUp(self) -> None:
         self.student_id = "00000000-0000-0000-0000-000000000002"
         self.cache_key = f"student_dashboard:{self.student_id}"
+        self.lecturer_cache_key = "lecturer_dashboard:lecturer-1"
         analytics_notifications_cache_service.delete(self.cache_key)
+        analytics_notifications_cache_service.delete(self.lecturer_cache_key)
         self.client = TestClient(app)
         app.dependency_overrides[get_current_user] = lambda: {
             "id": self.student_id,
@@ -39,6 +41,7 @@ class StudentDashboardEndpointTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         analytics_notifications_cache_service.delete(self.cache_key)
+        analytics_notifications_cache_service.delete(self.lecturer_cache_key)
         app.dependency_overrides.clear()
 
     def _dashboard_source(self) -> dict:
@@ -137,6 +140,7 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                     {
                         "courseId": "course-1",
                         "courseName": "Software Engineering",
+                        "courseCode": "",
                         "submittedCount": 1,
                         "pendingCount": 1,
                         "progressPercentage": 50,
@@ -170,6 +174,7 @@ class StudentDashboardEndpointTest(unittest.TestCase):
 
     def test_service_counts_published_assignments_by_course_and_total(self) -> None:
         source = self._dashboard_source()
+        source["users"][0]["enrolledCourseIds"].append("course-2")
         source["courses"].append(
             {
                 "course_id": "course-2",
@@ -243,6 +248,7 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                 {
                     "courseId": "course-1",
                     "courseName": "Software Engineering",
+                    "courseCode": "",
                     "submittedCount": 1,
                     "pendingCount": 1,
                     "progressPercentage": 50,
@@ -250,6 +256,7 @@ class StudentDashboardEndpointTest(unittest.TestCase):
                 {
                     "courseId": "course-2",
                     "courseName": "Databases",
+                    "courseCode": "",
                     "submittedCount": 0,
                     "pendingCount": 1,
                     "progressPercentage": 0,
@@ -320,6 +327,67 @@ class StudentDashboardEndpointTest(unittest.TestCase):
             rounded_result["assignmentsProgress"]["percentage"],
             rounded_result["assignmentsProgress"]["progressPercentage"],
         )
+
+    def test_dashboard_filters_to_enrolled_courses_and_sorts_due_dates(self) -> None:
+        source = self._dashboard_source()
+        source["courses"].append(
+            {
+                "course_id": "course-2",
+                "course_code": "DB101",
+                "title": "Databases",
+            }
+        )
+        source["assignments"].append(
+            {
+                "assignment_id": "foreign",
+                "course_id": "course-2",
+                "title": "Foreign assignment",
+                "due_date": "2026-12-02T23:59:00Z",
+            }
+        )
+        source["assignments"].append(
+            {
+                "assignment_id": "assignment-3",
+                "course_id": "course-1",
+                "title": "Assignment 3",
+                "due_date": "2026-12-03T23:59:00+03:00",
+            }
+        )
+
+        with patch.object(service_module, "load_dashboard_data", return_value=source):
+            response = self.client.get(
+                f"/api/students/{self.student_id}/dashboard"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(
+            [item["id"] for item in payload["upcomingAssignments"]],
+            ["assignment-3", "assignment-2"],
+        )
+        self.assertEqual(
+            payload["upcomingAssignments"][0]["dueDate"],
+            "2026-12-03T20:59:00Z",
+        )
+
+    def test_dashboard_empty_data_returns_200(self) -> None:
+        source = self._dashboard_source()
+        source["users"][0]["enrolledCourseIds"] = []
+        source["courses"] = []
+        source["assignments"] = []
+        source["submissions"] = []
+
+        with patch.object(service_module, "load_dashboard_data", return_value=source):
+            response = self.client.get(
+                f"/api/students/{self.student_id}/dashboard"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertIsNone(payload["averageGrade"])
+        self.assertEqual(payload["courseProgress"], [])
+        self.assertEqual(payload["upcomingAssignments"], [])
+        self.assertEqual(payload["assignmentsProgress"]["percentage"], 0)
 
     def test_progress_percentage_is_clamped_to_zero_to_one_hundred(self) -> None:
         calculate = (
@@ -605,6 +673,89 @@ class StudentDashboardEndpointTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["lecturerName"], "Lecturer")
         self.assertEqual(response.json()["courses"][0]["studentsCount"], 1)
+
+    def test_lecturer_dashboard_calculates_course_metrics(self) -> None:
+        source = self._dashboard_source()
+        source["users"].append(
+            {
+                "id": "lecturer-1",
+                "fullName": "Lecturer",
+                "email": "lecturer@example.test",
+                "role": "lecturer",
+            }
+        )
+        source["users"].append(
+            {
+                "id": "student-2",
+                "fullName": "Student Two",
+                "email": "student2@example.test",
+                "role": "student",
+            }
+        )
+        source["courses"][0]["lecturer_id"] = "lecturer-1"
+        source["course_enrollments"] = [
+            {"course_id": "course-1", "user_id": self.student_id, "role": "student"},
+            {"course_id": "course-1", "user_id": "student-2", "role": "student"},
+        ]
+        source["submissions"][0]["course_id"] = "course-1"
+        source["submissions"][0]["grade"] = 80
+        source["submissions"].append(
+            {
+                "student_id": "student-2",
+                "assignment_id": "assignment-1",
+                "course_id": "course-1",
+                "status": "submitted",
+                "grade": 100,
+            }
+        )
+
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "lecturer-1",
+            "role": "lecturer",
+        }
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            return_value=source,
+        ):
+            response = self.client.get("/api/lecturers/lecturer-1/dashboard")
+
+        self.assertEqual(response.status_code, 200)
+        course = response.json()["courses"][0]
+        self.assertEqual(course["studentsCount"], 2)
+        self.assertEqual(course["averageGrade"], 90.0)
+        self.assertEqual(course["submissionRate"], 100.0)
+
+    def test_lecturer_dashboard_handles_zero_students_and_empty_courses(self) -> None:
+        source = self._dashboard_source()
+        source["users"].append(
+            {
+                "id": "lecturer-1",
+                "fullName": "Lecturer",
+                "email": "lecturer@example.test",
+                "role": "lecturer",
+            }
+        )
+        source["courses"][0]["lecturer_id"] = "lecturer-1"
+        source["course_enrollments"] = []
+        source["submissions"] = []
+
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "lecturer-1",
+            "role": "lecturer",
+        }
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            return_value=source,
+        ):
+            response = self.client.get("/api/lecturers/lecturer-1/dashboard")
+
+        self.assertEqual(response.status_code, 200)
+        course = response.json()["courses"][0]
+        self.assertEqual(course["studentsCount"], 0)
+        self.assertIsNone(course["averageGrade"])
+        self.assertEqual(course["submissionRate"], 0.0)
 
 
 if __name__ == "__main__":

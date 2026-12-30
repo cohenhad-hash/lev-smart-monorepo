@@ -241,6 +241,13 @@ class StudentProgressService:
         return parsed.astimezone(timezone.utc)
 
     @classmethod
+    def _format_utc(cls, value: Any) -> str:
+        parsed = cls._parse_datetime(value)
+        if parsed is None:
+            return str(value or "")
+        return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+    @classmethod
     def _is_submitted(cls, submission: Optional[Dict[str, Any]]) -> bool:
         if submission is None:
             return False
@@ -280,10 +287,47 @@ class StudentProgressService:
         if student is None:
             raise StudentNotFoundError
 
+        enrolled_course_ids = {
+            str(course_id)
+            for course_id in student.get("enrolledCourseIds", [])
+            if str(course_id)
+        }
+        for enrollment in data.get("course_enrollments", []):
+            if (
+                str(enrollment.get("user_id") or "") == student_id
+                and str(enrollment.get("role") or "").lower() == "student"
+            ):
+                course_id = str(enrollment.get("course_id") or "")
+                if course_id:
+                    enrolled_course_ids.add(course_id)
+
+        courses = [
+            course
+            for course in data.get("courses", [])
+            if str(course.get("course_id") or "") in enrolled_course_ids
+        ]
+        courses_by_id = {
+            str(course.get("course_id") or ""): course
+            for course in courses
+        }
+
+        assignment_course_ids = {
+            str(assignment.get("assignment_id") or ""): str(
+                assignment.get("course_id") or ""
+            )
+            for assignment in data.get("assignments", [])
+        }
         student_submissions = [
             submission
-            for submission in data["submissions"]
-            if submission["student_id"] == student_id
+            for submission in data.get("submissions", [])
+            if str(submission.get("student_id") or "") == student_id
+            and (
+                str(submission.get("course_id") or "")
+                or assignment_course_ids.get(
+                    str(submission.get("assignment_id") or ""), ""
+                )
+            )
+            in enrolled_course_ids
         ]
         submissions_by_assignment: Dict[str, list[Dict[str, Any]]] = {}
         for submission in student_submissions:
@@ -303,17 +347,15 @@ class StudentProgressService:
         submitted_assignment_ids = set(submitted_submissions_by_assignment)
         assignments = [
             assignment
-            for assignment in data["assignments"]
+            for assignment in data.get("assignments", [])
+            if str(assignment.get("course_id") or "") in enrolled_course_ids
             if str(assignment.get("status", "published")).strip().lower()
             not in UNPUBLISHED_ASSIGNMENT_STATUSES
         ]
-        courses_by_id = {
-            course["course_id"]: course for course in data["courses"]
-        }
         grades = [
-            submission["grade"]
+            float(submission["grade"])
             for submission in student_submissions
-            if submission["grade"] is not None
+            if submission.get("grade") is not None
         ]
         submitted_count = sum(
             assignment["assignment_id"] in submitted_assignment_ids
@@ -325,11 +367,12 @@ class StudentProgressService:
             len(assignments),
         )
         course_progress = []
-        for course in data["courses"]:
+        for course in courses:
             course_assignments = [
                 assignment
                 for assignment in assignments
-                if assignment["course_id"] == course["course_id"]
+                if str(assignment.get("course_id") or "")
+                == str(course.get("course_id") or "")
             ]
             course_submitted_count = sum(
                 assignment["assignment_id"] in submitted_assignment_ids
@@ -343,6 +386,7 @@ class StudentProgressService:
                 {
                     "courseId": course["course_id"],
                     "courseName": course["title"],
+                    "courseCode": course.get("course_code", ""),
                     "submittedCount": course_submitted_count,
                     "pendingCount": len(course_assignments)
                     - course_submitted_count,
@@ -366,9 +410,45 @@ class StudentProgressService:
             for assignment in assignments
         ]
 
+        upcoming_assignments = [
+            {
+                "id": assignment["assignment_id"],
+                "title": assignment["title"],
+                "courseName": courses_by_id.get(
+                    assignment["course_id"], {}
+                ).get("title", ""),
+                "dueDate": self._format_utc(assignment.get("due_date")),
+                "status": "באיחור"
+                if self._classify_assignment_status(
+                    assignment,
+                    submitted_submissions_by_assignment.get(
+                        assignment["assignment_id"]
+                    ),
+                    now,
+                )
+                == "overdue"
+                else "לא התחיל",
+                "statusCode": self._classify_assignment_status(
+                    assignment,
+                    submitted_submissions_by_assignment.get(
+                        assignment["assignment_id"]
+                    ),
+                    now,
+                ),
+            }
+            for assignment in assignments
+            if assignment["assignment_id"] not in submitted_assignment_ids
+        ]
+        upcoming_assignments.sort(
+            key=lambda assignment: self._parse_datetime(assignment["dueDate"])
+            or datetime.max.replace(tzinfo=timezone.utc)
+        )
+
         return {
             "student": student,
-            "averageGrade": sum(grades) / len(grades) if grades else None,
+            "averageGrade": (
+                round(sum(grades) / len(grades), 2) if grades else None
+            ),
             "assignmentsProgress": {
                 "submitted": submitted_count,
                 "total": len(assignments),
@@ -379,35 +459,7 @@ class StudentProgressService:
             },
             "courseProgress": course_progress,
             "assignmentStatuses": assignment_statuses,
-            "upcomingAssignments": [
-                {
-                    "id": assignment["assignment_id"],
-                    "title": assignment["title"],
-                    "courseName": courses_by_id.get(
-                        assignment["course_id"], {}
-                    ).get("title", ""),
-                    "dueDate": assignment["due_date"],
-                    "status": "באיחור"
-                    if self._classify_assignment_status(
-                        assignment,
-                        submitted_submissions_by_assignment.get(
-                            assignment["assignment_id"]
-                        ),
-                        now,
-                    )
-                    == "overdue"
-                    else "לא התחיל",
-                    "statusCode": self._classify_assignment_status(
-                        assignment,
-                        submitted_submissions_by_assignment.get(
-                            assignment["assignment_id"]
-                        ),
-                        now,
-                    ),
-                }
-                for assignment in assignments
-                if assignment["assignment_id"] not in submitted_assignment_ids
-            ],
+            "upcomingAssignments": upcoming_assignments,
         }
 
 
