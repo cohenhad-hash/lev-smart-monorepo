@@ -543,6 +543,39 @@ class StudentDashboardEndpointTest(unittest.TestCase):
         )
         self.assertEqual(loader.call_count, 2)
 
+    def test_dashboard_cache_is_cleared_by_submission_invalidation_hook(self) -> None:
+        initial_source = self._dashboard_source()
+        updated_source = self._dashboard_source()
+        updated_source["submissions"][1]["status"] = "submitted"
+        loader = Mock(side_effect=[initial_source, updated_source])
+
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            loader,
+        ):
+            initial_response = self.client.get(
+                f"/api/students/{self.student_id}/dashboard"
+            )
+            service_module.student_progress_service.invalidate_after_submission(
+                self.student_id
+            )
+            updated_response = self.client.get(
+                f"/api/students/{self.student_id}/dashboard"
+            )
+
+        self.assertEqual(initial_response.status_code, 200)
+        self.assertEqual(updated_response.status_code, 200)
+        self.assertEqual(
+            initial_response.json()["assignmentsProgress"]["submittedCount"],
+            1,
+        )
+        self.assertEqual(
+            updated_response.json()["assignmentsProgress"]["submittedCount"],
+            2,
+        )
+        self.assertEqual(loader.call_count, 2)
+
     def test_submission_write_hook_refreshes_cached_progress(self) -> None:
         initial_source = self._dashboard_source()
         updated_source = self._dashboard_source()

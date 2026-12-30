@@ -36,7 +36,7 @@ export async function getStudentDashboardData(studentId) {
   if (!resolvedStudentId) throw new Error("לא ניתן לזהות את הסטודנט המחובר.");
 
   const response = await fetch(
-    `${API_BASE_URL}/api/students/${encodeURIComponent(resolvedStudentId)}/dashboard`,
+    `${API_BASE_URL}/api/students/${encodeURIComponent(resolvedStudentId)}/progress`,
     { headers: { Authorization: `Bearer ${token}` } }
   );
   if (response.status === 401 || response.status === 403) {

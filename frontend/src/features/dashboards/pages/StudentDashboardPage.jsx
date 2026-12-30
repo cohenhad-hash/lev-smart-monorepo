@@ -65,8 +65,17 @@ export default function StudentDashboardPage() {
     averageGrade,
     assignmentsProgress,
     upcomingAssignments,
+    assignmentStatuses = [],
     courseProgress = [],
   } = data;
+  const assignmentStatusById = new Map(
+    assignmentStatuses.map((status) => [status.assignmentId, status.status])
+  );
+  const statusLabels = {
+    submitted: "הוגש",
+    open: "פתוח",
+    overdue: "באיחור",
+  };
 
   return (
     <div className="page student-dashboard-page">
@@ -138,7 +147,11 @@ export default function StudentDashboardPage() {
               <li key={course.courseId} className="sd-course-item">
                 <strong>{course.courseName}</strong>
                 {course.courseCode && <bdi> · {course.courseCode}</bdi>}
-                <span className="sd-subtitle">{course.progressPercentage}% הוגשו</span>
+                <span className="sd-subtitle">
+                  {course.submittedCount ?? 0} / {(course.submittedCount ?? 0) + (course.pendingCount ?? 0)}
+                  {" · "}
+                  {course.progressPercentage ?? 0}% הוגשו
+                </span>
                 <Link
                   to="/"
                   className="text-link"
@@ -168,7 +181,10 @@ export default function StudentDashboardPage() {
                 <div className="sd-assignment-info">
                   <h3>
                     {task.title}
-                    <span className="sd-badge">{task.status}</span>
+                    <span className="sd-badge">
+                      {statusLabels[assignmentStatusById.get(task.id) || task.statusCode]
+                        || task.status}
+                    </span>
                   </h3>
                   <span className="sd-assignment-meta">
                     קורס: {task.courseName} | תאריך הגשה: {task.dueDate}

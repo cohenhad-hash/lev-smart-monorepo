@@ -53,3 +53,30 @@ export async function getLecturerDashboardData(lecturerId) {
   if (!response.ok) throw new Error(await parseError(response));
   return response.json();
 }
+
+export async function getCourseAnalytics(courseId, assignmentId) {
+  const token = resolveAccessToken();
+  if (!token) throw new Error("יש להתחבר כדי לצפות בנתוני הקורס.");
+  if (!courseId) throw new Error("לא נבחר קורס.");
+
+  const query = assignmentId
+    ? `?assignment_id=${encodeURIComponent(assignmentId)}`
+    : "";
+  const response = await fetch(
+    `${API_BASE_URL}/api/courses/${encodeURIComponent(courseId)}/analytics${query}`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (response.status === 401 || response.status === 403) {
+    clearAccessToken();
+    const error = new Error("החיבור פג תוקף.");
+    error.status = response.status;
+    throw error;
+  }
+  if (response.status === 503) {
+    const error = new Error("שירות נתוני השרת אינו זמין כרגע.");
+    error.status = response.status;
+    throw error;
+  }
+  if (!response.ok) throw new Error(await parseError(response));
+  return response.json();
+}

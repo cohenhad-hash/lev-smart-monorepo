@@ -59,9 +59,28 @@ class AnalyticsNotificationsCacheService:
         """Invalidate one dashboard cache entry after its source data changes."""
         self.delete(key)
 
+    def invalidate_by_prefix(self, prefix: str) -> int:
+        """Invalidate all cache entries matching a stable key prefix."""
+        try:
+            return analytics_cache.delete_by_prefix(prefix)
+        except Exception:
+            logger.warning(
+                "Dashboard cache prefix invalidation failed for %s.",
+                prefix,
+                exc_info=True,
+            )
+            return 0
+
     def invalidate_student_progress(self, student_id: str) -> None:
         """Invalidate one student's cached progress payload."""
-        self.delete(student_progress_cache_key(student_id))
+        try:
+            self.delete(student_progress_cache_key(student_id))
+        except Exception:
+            logger.warning(
+                "Student progress cache invalidation failed for %s.",
+                student_id,
+                exc_info=True,
+            )
 
     def clear(self) -> None:
         analytics_cache.clear()
@@ -206,13 +225,37 @@ class StudentProgressService:
             lambda: self._load_student_progress(student_id),
         )
 
-    def invalidate_after_submission(self, student_id: str) -> None:
-        """Call after a submission write to refresh the student's progress."""
+    def invalidate_after_submission(
+        self,
+        student_id: str,
+        course_id: Optional[str] = None,
+        assignment_id: Optional[str] = None,
+    ) -> None:
+        """Invalidate dashboard data affected by a successful submission write."""
         analytics_notifications_cache_service.invalidate_student_progress(student_id)
+        analytics_notifications_cache_service.invalidate_by_prefix(
+            "lecturer_dashboard:"
+        )
+        if course_id:
+            analytics_notifications_cache_service.invalidate_by_prefix(
+                f"course_analytics:{course_id}:"
+            )
 
-    def invalidate_after_grade_update(self, student_id: str) -> None:
-        """Call after a grade write to refresh the student's progress."""
+    def invalidate_after_grade_update(
+        self,
+        student_id: str,
+        course_id: Optional[str] = None,
+        assignment_id: Optional[str] = None,
+    ) -> None:
+        """Invalidate dashboard data affected by a successful grade update."""
         analytics_notifications_cache_service.invalidate_student_progress(student_id)
+        analytics_notifications_cache_service.invalidate_by_prefix(
+            "lecturer_dashboard:"
+        )
+        if course_id:
+            analytics_notifications_cache_service.invalidate_by_prefix(
+                f"course_analytics:{course_id}:"
+            )
 
     @staticmethod
     def _calculate_progress_percentage(
