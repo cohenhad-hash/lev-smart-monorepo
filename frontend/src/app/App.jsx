@@ -17,6 +17,7 @@ import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
 import LecturerDashboardPage from "../features/dashboards/pages/LecturerDashboardPage.jsx";
+import CoursePage from "../features/courses/pages/CoursePage.jsx";
 export default function App({ accessToken }) {
   return (
     <BrowserRouter>
@@ -57,6 +58,7 @@ export default function App({ accessToken }) {
           <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
           <Route path="/evaluate" element={<Navigate to="/ai/evaluate" replace />} />
           <Route path="/courses/create" element={<CreateCoursePage />} />
+          <Route path="/courses/:courseId" element={<CoursePage accessToken={accessToken} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>
