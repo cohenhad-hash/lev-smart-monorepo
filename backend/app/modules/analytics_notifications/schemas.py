@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -65,3 +66,29 @@ class StudentProgressResponse(BaseModel):
     courseProgress: list[CourseProgress]
     assignmentStatuses: list[AssignmentStatus]
     upcomingAssignments: list[UpcomingAssignment]
+
+
+class NotificationCreate(BaseModel):
+    userId: str
+    type: Literal["new_grade"] = "new_grade"
+    title: str
+    message: str
+    relatedAssignmentId: str | None = None
+    relatedCourseId: str | None = None
+
+
+class NotificationResponse(BaseModel):
+    id: str
+    userId: str
+    type: Literal["new_grade"] = "new_grade"
+    title: str
+    message: str
+    isRead: bool = False
+    relatedAssignmentId: str | None = None
+    relatedCourseId: str | None = None
+    createdAt: datetime
+
+
+class NotificationListResponse(BaseModel):
+    notifications: list[NotificationResponse] = Field(default_factory=list)
+    unreadCount: int = 0
