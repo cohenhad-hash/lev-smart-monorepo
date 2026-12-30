@@ -127,7 +127,6 @@ export default function AssignmentsList({ courseId, accessToken, canCreate = fal
         <AssignmentSubmitModal
           open={!!submitAssignment}
           onClose={() => setSubmitAssignment(null)}
-          onSubmitted={() => setSubmitAssignment(null)}
           assignment={submitAssignment}
         />
       )}
