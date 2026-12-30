@@ -75,7 +75,11 @@ async def authenticate_user(email: str, password: str) -> tuple[UserSummary, boo
     two_fa_enabled = bool(record.get("twoFactorEnabled", False))
 
     try:
-        user = UserSummary(id=str(record["id"]), email=str(record["email"]))
+        user = UserSummary(
+            id=str(record["id"]),
+            email=str(record["email"]),
+            role=str(record["role"]),
+        )
     except (TypeError, ValueError, KeyError) as exc:
         raise AuthProviderUnavailableError from exc
 

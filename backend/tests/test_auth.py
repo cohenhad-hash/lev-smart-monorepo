@@ -22,7 +22,7 @@ class FakeUsers:
         return self
 
     def select(self, columns):
-        assert columns == "id, email, passwordHash, twoFactorEnabled, isLocked"
+        assert columns == "id, email, role, passwordHash, twoFactorEnabled, isLocked"
         return self
 
     def eq(self, column, email):
@@ -43,6 +43,7 @@ def setup_user(monkeypatch, *, locked=False):
     secret = "test-only-jwt-secret-at-least-32-characters"
     monkeypatch.setenv("JWT_SECRET", secret)
     row = {"id": uid, "email": "student@example.com",
+           "role": "student",
            "passwordHash": repository._password_hash.hash("password123"),
            "twoFactorEnabled": False, "isLocked": locked}
     fake = FakeUsers([row])
@@ -50,13 +51,13 @@ def setup_user(monkeypatch, *, locked=False):
     return uid, secret
 
 
-def test_login_returns_only_basic_user_details_and_application_token(monkeypatch):
+def test_login_returns_user_details_and_application_token(monkeypatch):
     uid, secret = setup_user(monkeypatch)
     response = TestClient(app).post("/api/auth/login",
         json={"email": " Student@example.com ".strip(), "password": "password123"})
     assert response.status_code == 200
     body = response.json()
-    assert body["user"] == {"id": uid, "email": "student@example.com"}
+    assert body["user"] == {"id": uid, "email": "student@example.com", "role": "student"}
     assert body["requiresTwoFactor"] is False
     assert set(body) == {"user", "requiresTwoFactor", "message", "accessToken"}
     assert jwt.decode(body["accessToken"], secret, algorithms=["HS256"])["sub"] == uid

@@ -1,13 +1,15 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const AUTH_TOKEN_KEY = "lev_smart_access_token";
+const AUTH_USER_KEY = "lev_smart_user";
 
 function storeAccessToken(data, required) {
   if (typeof data?.accessToken === "string" && data.accessToken) {
     sessionStorage.setItem(AUTH_TOKEN_KEY, data.accessToken);
-    return;
-  }
-  if (required) {
+  } else if (required) {
     throw new Error("שרת האימות לא החזיר אסימון התחברות.");
+  }
+  if (data?.user) {
+    sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user));
   }
 }
 

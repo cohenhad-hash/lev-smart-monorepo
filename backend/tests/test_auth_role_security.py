@@ -237,7 +237,7 @@ class AuthRoleSecurityTests(unittest.TestCase):
         )
 
     def test_login_returns_signed_token_without_2fa(self):
-        user = UserSummary(id=ADMIN_ID, email="admin@example.com")
+        user = UserSummary(id=ADMIN_ID, email="admin@example.com", role="admin")
         with patch(
             "app.modules.auth.router.authenticate_user",
             new=AsyncMock(return_value=(user, False)),
@@ -256,7 +256,7 @@ class AuthRoleSecurityTests(unittest.TestCase):
         self.assertEqual(claims["sub"], ADMIN_ID)
 
     def test_login_does_not_return_token_before_2fa(self):
-        user = UserSummary(id=ADMIN_ID, email="admin@example.com")
+        user = UserSummary(id=ADMIN_ID, email="admin@example.com", role="admin")
         with patch(
             "app.modules.auth.router.authenticate_user",
             new=AsyncMock(return_value=(user, True)),
@@ -271,7 +271,7 @@ class AuthRoleSecurityTests(unittest.TestCase):
         self.assertIsNone(response.json()["accessToken"])
 
     def test_2fa_verification_returns_signed_token(self):
-        user = UserSummary(id=ADMIN_ID, email="admin@example.com")
+        user = UserSummary(id=ADMIN_ID, email="admin@example.com", role="admin")
         with patch(
             "app.modules.auth.router.verify_two_factor_code",
             return_value=user,

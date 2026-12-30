@@ -15,6 +15,7 @@ class LoginRequest(BaseModel):
 class UserSummary(BaseModel):
     id: str
     email: str
+    role: str
 
 
 class LoginResponse(BaseModel):
