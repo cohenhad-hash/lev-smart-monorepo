@@ -346,7 +346,7 @@ def persist_course_material_upload(
             bucket.remove([storage_path])
         except (APIError, httpx.HTTPError, SupabaseException, StorageException):
             logger.exception(
-                "Storage rollback failed for course material path %s",
+                "Course material Storage rollback failed; possible orphaned object: storage_path=%s",
                 storage_path,
             )
         if isinstance(error, CourseStoreError):

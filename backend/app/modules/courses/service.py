@@ -44,6 +44,13 @@ _MATERIAL_MIME_EXTENSIONS = {
     "image/png": {".png"},
     "image/jpeg": {".jpg", ".jpeg"},
 }
+_MATERIAL_MAGIC_BYTES = {
+    "application/pdf": b"%PDF-",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": b"PK\x03\x04",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": b"PK\x03\x04",
+    "image/png": b"\x89PNG\r\n\x1a\n",
+    "image/jpeg": b"\xff\xd8\xff",
+}
 
 
 class CoursePersistenceNotConfigured(RuntimeError):
@@ -352,6 +359,8 @@ def upload_course_material(
     extension = Path(original_filename).suffix.lower()
     if extension not in _MATERIAL_MIME_EXTENSIONS[mime_type]:
         raise InvalidCourseMaterialError("סוג הקובץ אינו תואם לסיומת הקובץ.")
+    if not content.startswith(_MATERIAL_MAGIC_BYTES[mime_type]):
+        raise InvalidCourseMaterialError("תוכן הקובץ אינו תואם לסוג הקובץ.")
 
     safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", original_filename)
     safe_filename = safe_filename.strip("._-")[:180]
