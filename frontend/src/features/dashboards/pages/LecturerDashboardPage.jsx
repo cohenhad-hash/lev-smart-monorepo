@@ -18,9 +18,9 @@ export default function LecturerDashboardPage() {
           setLoading(false);
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (isMounted) {
-          setError("אירעה שגיאה בטעינת לוח הבקרה למרצה.");
+          setError(err?.message || "אירעה שגיאה בטעינת לוח הבקרה למרצה.");
           setLoading(false);
         }
       });
@@ -66,6 +66,9 @@ export default function LecturerDashboardPage() {
           <h2>הקורסים שלי ({data.courses.length}&#8206;)</h2>
         </div>
 
+        {data.courses.length === 0 ? (
+          <div className="ld-state-box">אין קורסים להצגה כרגע.</div>
+        ) : (
         <div className="ld-courses-grid">
           {data.courses.map((course) => (
             <article className="ld-course-card" key={course.id}>
@@ -108,6 +111,7 @@ export default function LecturerDashboardPage() {
             </article>
           ))}
         </div>
+        )}
       </section>
     </div>
   );

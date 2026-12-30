@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional
 
 from .cache import analytics_cache
-from .dashboard_mocks import load_dashboard_data
+from .repository import load_dashboard_data
 
 
 logger = logging.getLogger(__name__)
@@ -21,12 +21,20 @@ class StudentNotFoundError(Exception):
     pass
 
 
+class AnalyticsDataError(Exception):
+    pass
+
+
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
 def student_progress_cache_key(student_id: str) -> str:
     return f"student_dashboard:{student_id}"
+
+
+def lecturer_dashboard_cache_key(lecturer_id: str) -> str:
+    return f"lecturer_dashboard:{lecturer_id}"
 
 
 class AnalyticsNotificationsCacheService:
@@ -93,6 +101,100 @@ class AnalyticsNotificationsCacheService:
 
 
 analytics_notifications_cache_service = AnalyticsNotificationsCacheService()
+
+
+def _is_submitted(submission: Dict[str, Any]) -> bool:
+    if submission.get("status") == "submitted":
+        return True
+    return bool(submission.get("submitted_at"))
+
+
+def _build_lecturer_dashboard(
+    lecturer_id: str,
+) -> Dict[str, Any]:
+    data = load_dashboard_data()
+    lecturer = next(
+        (
+            user
+            for user in data["users"]
+            if str(user.get("id") or "") == lecturer_id
+            and str(user.get("role") or "").lower() in {"lecturer", "admin"}
+        ),
+        None,
+    )
+    if lecturer is None:
+        raise StudentNotFoundError
+
+    enrollments = data.get("course_enrollments", [])
+    assignments = data.get("assignments", [])
+    submissions = data.get("submissions", [])
+    courses = []
+    for course in data.get("courses", []):
+        if str(course.get("lecturer_id") or "") != lecturer_id:
+            continue
+        course_id = str(course.get("course_id") or "")
+        student_ids = {
+            str(row.get("user_id") or "")
+            for row in enrollments
+            if str(row.get("course_id") or "") == course_id
+            and str(row.get("role") or "").lower() == "student"
+        }
+        course_assignment_ids = {
+            str(row.get("assignment_id") or "")
+            for row in assignments
+            if str(row.get("course_id") or "") == course_id
+        }
+        course_submissions = [
+            row
+            for row in submissions
+            if str(row.get("course_id") or "") == course_id
+            and str(row.get("assignment_id") or "") in course_assignment_ids
+        ]
+        submitted_ids = {
+            str(row.get("student_id") or "")
+            for row in course_submissions
+            if _is_submitted(row)
+        }
+        grades = [
+            float(row["grade"])
+            for row in course_submissions
+            if row.get("grade") is not None
+        ]
+        students_count = len(student_ids)
+        courses.append(
+            {
+                "id": course_id,
+                "code": str(course.get("course_code") or ""),
+                "title": str(course.get("title") or ""),
+                "semester": str(course.get("semester") or ""),
+                "studentsCount": students_count,
+                "averageGrade": (
+                    round(sum(grades) / len(grades), 2) if grades else None
+                ),
+                "submissionRate": (
+                    round(len(submitted_ids) / students_count * 100, 2)
+                    if students_count
+                    else 0.0
+                ),
+            }
+        )
+
+    return {
+        "lecturerId": lecturer_id,
+        "lecturerName": str(lecturer.get("fullName") or ""),
+        "courses": courses,
+    }
+
+
+class LecturerDashboardService:
+    def get_lecturer_dashboard(self, lecturer_id: str) -> Dict[str, Any]:
+        return analytics_notifications_cache_service.get_dashboard_data(
+            lecturer_dashboard_cache_key(lecturer_id),
+            lambda: _build_lecturer_dashboard(lecturer_id),
+        )
+
+
+lecturer_dashboard_service = LecturerDashboardService()
 
 
 class StudentProgressService:

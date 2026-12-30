@@ -1,54 +1,39 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-// נתוני דמה (Mock) התואמים למבנה ישות Student של צוות 1
-const MOCK_STUDENT_DASHBOARD = {
-  student: {
-    id: "mock-student-1",
-    fullName: "רוחמה עובדיה",
-    email: "ruchama@jct.ac.il",
-    role: "student",
-    enrolledCourseIds: ["cs-101", "se-202", "db-303"],
-  },
-  averageGrade: 88.5,
-  assignmentsProgress: {
-    submitted: 14,
-    total: 18,
-    percentage: 78,
-  },
-  upcomingAssignments: [
-    {
-      id: "task-101",
-      title: "תרגיל בית 3 – נרמול מסדי נתונים",
-      courseName: "בסיסי נתונים",
-      dueDate: "2026-12-03",
-      status: "ממתין להגשה",
-    },
-    {
-      id: "task-102",
-      title: "מימוש רכיבי React וניתוב",
-      courseName: "הנדסת תוכנה",
-      dueDate: "2026-12-06",
-      status: "בתהליך",
-    },
-    {
-      id: "task-103",
-      title: "מעבדה 4 – שאילתות מתקדמות",
-      courseName: "מערכות מידע",
-      dueDate: "2026-12-10",
-      status: "לא התחיל",
-    },
-  ],
-};
+function resolveAccessToken() {
+  return sessionStorage.getItem("lev_smart_access_token")
+    || sessionStorage.getItem("accessToken");
+}
 
-export async function getStudentDashboardData(studentId = "mock-student-1") {
+function resolveStudentId(token) {
+  if (!token) return null;
   try {
-    const response = await fetch(`${API_BASE_URL}/api/students/${studentId}/dashboard`);
-    if (!response.ok) {
-      throw new Error("Backend endpoint not ready yet");
-    }
-    return await response.json();
+    return JSON.parse(atob(token.split(".")[1])).sub || null;
   } catch {
-    // מחזיר נתוני Mock כל עוד הבקאנד המשותף בבנייה (כפי שסוכם בספרינט 1)
-    return MOCK_STUDENT_DASHBOARD;
+    return null;
   }
+}
+
+async function parseError(response) {
+  try {
+    const body = await response.json();
+    if (typeof body?.detail === "string" && body.detail) return body.detail;
+  } catch {
+    // Ignore non-JSON error responses.
+  }
+  return "אירעה שגיאה בטעינת לוח הבקרה.";
+}
+
+export async function getStudentDashboardData(studentId) {
+  const token = resolveAccessToken();
+  const resolvedStudentId = studentId || resolveStudentId(token);
+  if (!token) throw new Error("יש להתחבר כדי לצפות בלוח הבקרה.");
+  if (!resolvedStudentId) throw new Error("לא ניתן לזהות את הסטודנט המחובר.");
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/students/${encodeURIComponent(resolvedStudentId)}/dashboard`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (!response.ok) throw new Error(await parseError(response));
+  return response.json();
 }

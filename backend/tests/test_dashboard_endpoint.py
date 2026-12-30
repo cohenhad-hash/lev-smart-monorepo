@@ -572,6 +572,40 @@ class StudentDashboardEndpointTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    def test_lecturer_dashboard_requires_lecturer_ownership(self) -> None:
+        source = self._dashboard_source()
+        source["users"].append(
+            {
+                "id": "lecturer-1",
+                "fullName": "Lecturer",
+                "email": "lecturer@example.test",
+                "role": "lecturer",
+            }
+        )
+        source["courses"][0]["lecturer_id"] = "lecturer-1"
+        source["course_enrollments"] = [
+            {
+                "course_id": "course-1",
+                "user_id": self.student_id,
+                "role": "student",
+            }
+        ]
+        app.dependency_overrides[get_current_user] = lambda: {
+            "id": "lecturer-1",
+            "role": "lecturer",
+        }
+
+        with patch.object(
+            service_module,
+            "load_dashboard_data",
+            return_value=source,
+        ):
+            response = self.client.get("/api/lecturers/lecturer-1/dashboard")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["lecturerName"], "Lecturer")
+        self.assertEqual(response.json()["courses"][0]["studentsCount"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

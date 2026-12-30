@@ -19,7 +19,7 @@ export default function StudentDashboardPage() {
         }
       } catch (err) {
         if (isMounted) {
-          setError("אירעה שגיאה בטעינת לוח הבקרה.");
+          setError(err?.message || "אירעה שגיאה בטעינת לוח הבקרה.");
         }
       } finally {
         if (isMounted) {
@@ -79,7 +79,9 @@ export default function StudentDashboardPage() {
             <h2>ממוצע ציונים</h2>
             <span>★</span>
           </div>
-          <div className="sd-big-number">{averageGrade}</div>
+          <div className="sd-big-number">
+            {averageGrade === null ? "אין ציונים" : averageGrade}
+          </div>
           <p className="sd-subtitle">ממוצע משוקלל בכל הקורסים הפעילים</p>
         </article>
 
