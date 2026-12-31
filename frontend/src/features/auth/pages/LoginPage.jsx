@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { loginUser } from "../services/authService.js";
-import { getRoleDestination, getRoleRedirectNotice } from "../services/roleDestination.js";
+import { getRoleDestination } from "../services/roleDestination.js";
 import "./LoginPage.css";
 
 const PENDING_2FA_EMAIL_KEY = "lev_smart_pending_2fa_email";
-const LECTURER_DASHBOARD_AVAILABLE = false;
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -38,9 +37,7 @@ export default function LoginPage() {
       }
 
       const role = result?.user?.role;
-      const notice = getRoleRedirectNotice(role, LECTURER_DASHBOARD_AVAILABLE);
-      if (notice) window.alert(notice);
-      navigate(getRoleDestination(role, LECTURER_DASHBOARD_AVAILABLE), { replace: true });
+      navigate(getRoleDestination(role), { replace: true });
     } catch (error) {
       setErrorMessage(error.message || "אירעה שגיאה בהתחברות.");
     } finally {

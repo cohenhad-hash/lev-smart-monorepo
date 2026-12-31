@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { verifyOtpCode } from "../services/authService.js";
-import { getRoleDestination, getRoleRedirectNotice } from "../services/roleDestination.js";
+import { getRoleDestination } from "../services/roleDestination.js";
 import "./OtpVerifyPage.css";
 
 const PENDING_2FA_EMAIL_KEY = "lev_smart_pending_2fa_email";
-const LECTURER_DASHBOARD_AVAILABLE = false;
 
 export default function OtpVerifyPage() {
   const location = useLocation();
@@ -43,9 +42,7 @@ export default function OtpVerifyPage() {
       const result = await verifyOtpCode({ email, code });
       sessionStorage.removeItem(PENDING_2FA_EMAIL_KEY);
       const role = result?.user?.role;
-      const notice = getRoleRedirectNotice(role, LECTURER_DASHBOARD_AVAILABLE);
-      if (notice) window.alert(notice);
-      navigate(getRoleDestination(role, LECTURER_DASHBOARD_AVAILABLE), { replace: true });
+      navigate(getRoleDestination(role), { replace: true });
     } catch (error) {
       setErrorMessage(error.message || "קוד האימות שגוי או שפג תוקפו.");
     } finally {
