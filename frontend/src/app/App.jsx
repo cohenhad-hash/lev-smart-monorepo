@@ -23,6 +23,7 @@ import StudentPicker from "../features/courses/components/StudentPicker.jsx";
 import MyCoursesPage from "../features/courses/pages/MyCoursesPage.jsx";
 import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
 import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
+import CoursePage from "../features/courses/pages/CoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
 import {
@@ -106,6 +107,10 @@ function AppRoutes() {
             element={<Navigate to="/ai/evaluate" replace />}
           />
           <Route path="/courses/create" element={<CreateCoursePage />} />
+          <Route
+            path="/courses/:courseId"
+            element={<CoursePage accessToken={accessToken} />}
+          />
         </Route>
 
         <Route
