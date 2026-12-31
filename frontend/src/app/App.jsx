@@ -14,7 +14,6 @@ import AIWorkspace from "../features/ai-assistant/pages/AIWorkspace.jsx";
 import ChatPage from "../features/ai-assistant/pages/ChatPage.jsx";
 import StudentDashboardPage from "../features/dashboards/pages/StudentDashboardPage.jsx";
 import LecturerDashboardPage from "../features/dashboards/pages/LecturerDashboardPage.jsx";
-import StudentGradeAnalyticsPage from "../features/dashboards/pages/StudentGradeAnalyticsPage.jsx";
 import EvaluationPage from "../features/ai-assistant/pages/EvaluationPage.jsx";
 import LoginPage from "../features/auth/pages/LoginPage.jsx";
 import OtpVerifyPage from "../features/auth/pages/OtpVerifyPage.jsx";
@@ -23,6 +22,7 @@ import StudentPicker from "../features/courses/components/StudentPicker.jsx";
 import MyCoursesPage from "../features/courses/pages/MyCoursesPage.jsx";
 import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
 import CreateCoursePage from "../features/courses/pages/CreateCoursePage.jsx";
+import CoursePage from "../features/courses/pages/CoursePage.jsx";
 import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx";
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
 import { getAccessToken } from "../features/auth/services/authService.js";
@@ -50,14 +50,11 @@ function AppRoutes() {
 
       <Route element={<RequireAuth accessToken={accessToken} />}>
         <Route path="/" element={<HomePage accessToken={accessToken} />} />
+        <Route path="/chat" element={<ChatPage />} />
         <Route path="/student-dashboard" element={<StudentDashboardPage />} />
         <Route
           path="/lecturer-dashboard"
           element={<LecturerDashboardPage />}
-        />
-        <Route
-          path="/student-grades"
-          element={<StudentGradeAnalyticsPage />}
         />
 
         <Route
@@ -85,12 +82,15 @@ function AppRoutes() {
           />
         </Route>
 
-        <Route path="/chat" element={<Navigate to="/ai/chat" replace />} />
         <Route
           path="/evaluate"
           element={<Navigate to="/ai/evaluate" replace />}
         />
         <Route path="/courses/create" element={<CreateCoursePage />} />
+        <Route
+          path="/courses/:courseId"
+          element={<CoursePage accessToken={accessToken} />}
+        />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

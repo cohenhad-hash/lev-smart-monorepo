@@ -37,6 +37,8 @@ app.include_router(auth_router)
 app.include_router(ai_router)
 app.include_router(courses_router)
 app.include_router(explanation_router)
+from app.modules.ai_assistant.submission_chat_router import router as submission_chat_router
+app.include_router(submission_chat_router)
 app.include_router(analytics_notifications_router)
 
 app.state.course_list_callback = load_courses
