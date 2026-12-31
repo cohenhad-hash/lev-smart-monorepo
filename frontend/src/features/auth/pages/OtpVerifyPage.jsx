@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { verifyOtpCode } from "../services/authService.js";
+import {
+  AUTH_USER_KEY,
+  PENDING_2FA_EMAIL_KEY,
+  verifyOtpCode,
+} from "../services/authService.js";
 import "./OtpVerifyPage.css";
-
-const PENDING_2FA_EMAIL_KEY = "lev_smart_pending_2fa_email";
-const AUTH_USER_KEY = "lev_smart_user";
 
 export default function OtpVerifyPage() {
   const location = useLocation();

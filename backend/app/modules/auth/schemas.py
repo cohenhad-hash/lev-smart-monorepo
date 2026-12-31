@@ -29,3 +29,8 @@ class Verify2FARequest(BaseModel):
         pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
     )
     code: str = Field(min_length=4, max_length=10)
+
+
+class LogoutResponse(BaseModel):
+    success: bool = True
+    message: str = "Logged out successfully."

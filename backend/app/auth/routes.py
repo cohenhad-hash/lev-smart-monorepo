@@ -13,9 +13,23 @@ from app.auth.service import (
     assign_user_role,
     register_user,
 )
-from app.modules.auth.security import get_current_user
+from app.modules.auth.schemas import LogoutResponse
+from app.modules.auth.security import (
+    AuthenticatedContext,
+    get_authenticated_context,
+    get_current_user,
+)
+from app.modules.auth.token_revocation import revoke_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/logout", response_model=LogoutResponse)
+def logout(
+    auth: AuthenticatedContext = Depends(get_authenticated_context),
+) -> LogoutResponse:
+    revoke_token(auth.access_token, auth.expires_at)
+    return LogoutResponse()
 
 
 @router.post(

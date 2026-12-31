@@ -1,4 +1,5 @@
 import os
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.modules.auth import repository
 from app.modules.auth.repository import AuthProviderUnavailableError
+from app.modules.auth.token_revocation import is_token_revoked
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 _TOKEN_LIFETIME = timedelta(hours=1)
@@ -32,9 +34,16 @@ def create_access_token(user_id: str) -> str:
     )
 
 
-def get_current_user(
+@dataclass(frozen=True)
+class AuthenticatedContext:
+    user: dict[str, object]
+    access_token: str
+    expires_at: float
+
+
+def get_authenticated_context(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
-) -> dict[str, object]:
+) -> AuthenticatedContext:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -52,6 +61,11 @@ def get_current_user(
         if not isinstance(user_id, str):
             raise jwt.InvalidTokenError("Token subject is missing.")
         UUID(user_id)
+        expires_at = payload.get("exp")
+        if isinstance(expires_at, bool) or not isinstance(expires_at, (int, float)):
+            raise jwt.InvalidTokenError("Token expiration is missing.")
+        if is_token_revoked(credentials.credentials):
+            raise jwt.InvalidTokenError("Token has been revoked.")
     except AuthProviderUnavailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -78,4 +92,14 @@ def get_current_user(
             detail="Invalid or expired authentication token.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return user
+    return AuthenticatedContext(
+        user=user,
+        access_token=credentials.credentials,
+        expires_at=float(expires_at),
+    )
+
+
+def get_current_user(
+    auth: AuthenticatedContext = Depends(get_authenticated_context),
+) -> dict[str, object]:
+    return auth.user

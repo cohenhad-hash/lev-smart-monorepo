@@ -1,5 +1,36 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-const AUTH_TOKEN_KEY = "lev_smart_access_token";
+const API_BASE_URL = import.meta.env?.VITE_API_URL || "http://localhost:8000";
+export const AUTH_TOKEN_KEY = "lev_smart_access_token";
+export const AUTH_USER_KEY = "lev_smart_user";
+export const PENDING_2FA_EMAIL_KEY = "lev_smart_pending_2fa_email";
+const LEGACY_AUTH_TOKEN_KEY = "accessToken";
+
+export function getAccessToken() {
+  return sessionStorage.getItem(AUTH_TOKEN_KEY);
+}
+
+export function clearAuthSession() {
+  sessionStorage.removeItem(AUTH_TOKEN_KEY);
+  sessionStorage.removeItem(AUTH_USER_KEY);
+  sessionStorage.removeItem(PENDING_2FA_EMAIL_KEY);
+  sessionStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+}
+
+export async function logoutUser() {
+  const token = getAccessToken();
+
+  try {
+    if (token) {
+      await fetch(`${API_BASE_URL}/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    }
+  } catch {
+    // Client state is cleared even when the server cannot be reached.
+  } finally {
+    clearAuthSession();
+  }
+}
 
 function storeAccessToken(data, required) {
   if (typeof data?.accessToken === "string" && data.accessToken) {
