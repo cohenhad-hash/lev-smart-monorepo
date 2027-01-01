@@ -18,13 +18,13 @@ import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx"
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
 import LecturerDashboardPage from "../features/dashboards/pages/LecturerDashboardPage.jsx";
 import CoursePage from "../features/courses/pages/CoursePage.jsx";
+
 export default function App({ accessToken }) {
   return (
     <BrowserRouter>
       <AppLayout>
         <Routes>
           <Route path="/" element={<HomePage accessToken={accessToken} />} />
-          <Route path="/chat" element={<ChatPage />} />
           <Route path="/lecturer-dashboard" element={<LecturerDashboardPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
