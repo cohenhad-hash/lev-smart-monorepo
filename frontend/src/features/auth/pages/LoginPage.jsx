@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { loginUser } from "../services/authService.js";
+import { getRoleDestination } from "../services/roleDestination.js";
 import "./LoginPage.css";
 
 const PENDING_2FA_EMAIL_KEY = "lev_smart_pending_2fa_email";
-const AUTH_USER_KEY = "lev_smart_user";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -36,10 +36,8 @@ export default function LoginPage() {
         return;
       }
 
-      if (result?.user) {
-        sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.user));
-      }
-      navigate("/", { replace: true });
+      const role = result?.user?.role;
+      navigate(getRoleDestination(role), { replace: true });
     } catch (error) {
       setErrorMessage(error.message || "אירעה שגיאה בהתחברות.");
     } finally {

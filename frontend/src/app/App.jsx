@@ -10,6 +10,7 @@ import EvaluationPage from "../features/ai-assistant/pages/EvaluationPage.jsx";
 import LoginPage from "../features/auth/pages/LoginPage.jsx";
 import OtpVerifyPage from "../features/auth/pages/OtpVerifyPage.jsx";
 import RegisterPage from "../features/auth/pages/RegisterPage.jsx";
+import ProfilePage from "../features/auth/pages/ProfilePage.jsx";
 import StudentPicker from "../features/courses/components/StudentPicker.jsx";
 import MyCoursesPage from "../features/courses/pages/MyCoursesPage.jsx";
 import EditCoursePage from "../features/courses/pages/EditCoursePage.jsx";
@@ -29,6 +30,7 @@ export default function App({ accessToken }) {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
           <Route path="/student-dashboard" element={<StudentDashboardPage />} />
           <Route
             path="/courses/student-picker"

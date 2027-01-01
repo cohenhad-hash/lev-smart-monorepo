@@ -44,6 +44,10 @@ class AuthRoleSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         lookup.assert_not_called()
 
+    def test_profile_without_token_returns_401(self):
+        response = self.client.get("/api/auth/profile")
+        self.assertEqual(response.status_code, 401)
+
     def test_role_change_with_invalid_token_returns_401(self):
         response = self.client.patch(
             "/auth/role",
@@ -51,6 +55,98 @@ class AuthRoleSecurityTests(unittest.TestCase):
             json=self._role_payload(),
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_profile_with_invalid_token_returns_401(self):
+        response = self.client.get(
+            "/api/auth/profile",
+            headers={"Authorization": "Bearer invalid"},
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_profile_returns_only_the_authenticated_users_safe_fields(self):
+        profile = {
+            "id": ADMIN_ID,
+            "email": "admin@example.com",
+            "fullName": "Admin User",
+            "role": "admin",
+            "isLocked": False,
+            "twoFactorEnabled": False,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "passwordHash": "must-not-be-returned",
+        }
+        with self._admin_lookup(), patch(
+            "app.modules.auth.service.get_profile_by_id",
+            return_value=profile,
+        ) as get_profile:
+            response = self.client.get(
+                "/api/auth/profile",
+                headers={"Authorization": f"Bearer {self._token()}"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "id": ADMIN_ID,
+                "email": "admin@example.com",
+                "fullName": "Admin User",
+                "role": "admin",
+                "isLocked": False,
+                "twoFactorEnabled": False,
+                "createdAt": "2026-01-01T00:00:00Z",
+            },
+        )
+        get_profile.assert_called_once_with(ADMIN_ID)
+
+    def test_profile_patch_updates_only_authenticated_users_name(self):
+        updated_profile = {
+            "id": ADMIN_ID,
+            "email": "admin@example.com",
+            "fullName": "Updated Name",
+            "role": "admin",
+            "isLocked": False,
+            "twoFactorEnabled": False,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "passwordHash": "must-not-be-returned",
+        }
+        with self._admin_lookup(), patch(
+            "app.modules.auth.router.update_user_profile",
+            new=AsyncMock(return_value=updated_profile),
+        ) as update_profile:
+            response = self.client.patch(
+                "/api/auth/profile",
+                headers={"Authorization": f"Bearer {self._token()}"},
+                json={"fullName": " Updated Name "},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["fullName"], "Updated Name")
+        self.assertNotIn("passwordHash", response.json())
+        update_profile.assert_awaited_once_with(ADMIN_ID, "Updated Name")
+
+    def test_profile_patch_without_token_returns_401(self):
+        with patch("app.modules.auth.router.update_user_profile") as update_profile:
+            response = self.client.patch(
+                "/api/auth/profile",
+                json={"fullName": "Updated Name"},
+            )
+
+        self.assertEqual(response.status_code, 401)
+        update_profile.assert_not_called()
+
+    def test_profile_patch_rejects_extra_sensitive_fields(self):
+        with self._admin_lookup(), patch(
+            "app.modules.auth.router.update_user_profile",
+            new=AsyncMock(),
+        ) as update_profile:
+            response = self.client.patch(
+                "/api/auth/profile",
+                headers={"Authorization": f"Bearer {self._token()}"},
+                json={"fullName": "Updated Name", "role": "admin"},
+            )
+
+        self.assertEqual(response.status_code, 422)
+        update_profile.assert_not_awaited()
 
     def test_non_admin_cannot_change_role(self):
         with patch(
@@ -122,8 +218,26 @@ class AuthRoleSecurityTests(unittest.TestCase):
             },
         )
 
+    def test_profile_repository_selects_only_safe_fields_for_user_id(self):
+        client = Mock()
+        client.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
+            {"id": ADMIN_ID}
+        ]
+
+        with patch.object(repository, "_get_supabase_client", return_value=client):
+            result = repository.get_profile_by_id(ADMIN_ID)
+
+        self.assertEqual(result, {"id": ADMIN_ID})
+        client.table.assert_called_once_with("users")
+        client.table.return_value.select.assert_called_once_with(
+            "id,email,fullName,role,isLocked,twoFactorEnabled,createdAt"
+        )
+        client.table.return_value.select.return_value.eq.assert_called_once_with(
+            "id", ADMIN_ID
+        )
+
     def test_login_returns_signed_token_without_2fa(self):
-        user = UserSummary(id=ADMIN_ID, email="admin@example.com")
+        user = UserSummary(id=ADMIN_ID, email="admin@example.com", role="admin")
         with patch(
             "app.modules.auth.router.authenticate_user",
             new=AsyncMock(return_value=(user, False)),
@@ -142,7 +256,7 @@ class AuthRoleSecurityTests(unittest.TestCase):
         self.assertEqual(claims["sub"], ADMIN_ID)
 
     def test_login_does_not_return_token_before_2fa(self):
-        user = UserSummary(id=ADMIN_ID, email="admin@example.com")
+        user = UserSummary(id=ADMIN_ID, email="admin@example.com", role="admin")
         with patch(
             "app.modules.auth.router.authenticate_user",
             new=AsyncMock(return_value=(user, True)),
@@ -157,7 +271,7 @@ class AuthRoleSecurityTests(unittest.TestCase):
         self.assertIsNone(response.json()["accessToken"])
 
     def test_2fa_verification_returns_signed_token(self):
-        user = UserSummary(id=ADMIN_ID, email="admin@example.com")
+        user = UserSummary(id=ADMIN_ID, email="admin@example.com", role="admin")
         with patch(
             "app.modules.auth.router.verify_two_factor_code",
             return_value=user,
