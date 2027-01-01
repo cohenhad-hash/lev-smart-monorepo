@@ -1,0 +1,73 @@
+.explanation-form { display: grid; gap: 18px; }
+
+.explanation-title { margin: 6px 0 10px; color: var(--navy); font-size: 22px; }
+
+.explanation-text { margin: 0; color: #34425b; font-size: 14px; line-height: 1.9; white-space: pre-wrap; }
+
+.explanation-location { margin-top: 18px; }
+
+.explanation-location strong { color: #53617a; font-size: 12px; }
+
+.explanation-location blockquote {
+  margin: 8px 0 0;
+  padding: 11px 14px;
+  border-right: 4px solid var(--blue);
+  border-radius: 8px;
+  background: #edf1ff;
+  color: var(--navy);
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
+
+.explanation-no-location {
+  margin: 18px 0 0;
+  padding: 11px 14px;
+  border: 1px dashed #d5dbe8;
+  border-radius: 8px;
+  color: #66738a;
+  font-size: 12px;
+}
+
+.explanation-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 0;
+}
+
+.explanation-error-copy {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 220px;
+}
+
+.explanation-retry-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid #d99b9b;
+  border-radius: 8px;
+  background: #fff;
+  color: #a64242;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.explanation-retry-button:hover:not(:disabled) {
+  background: #fdecec;
+  border-color: #c97a7a;
+}
+
+.explanation-retry-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
