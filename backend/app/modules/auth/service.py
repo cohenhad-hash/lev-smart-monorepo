@@ -39,7 +39,9 @@ def _generate_and_log_otp(user: UserSummary) -> str:
 
 async def authenticate_user(email: str, password: str) -> tuple[UserSummary, bool]:
     record = await authenticate_credentials_in_db(email, password)
-    two_fa_enabled = bool(record.get("twoFactorEnabled", False))
+    two_fa_enabled = record.get("twoFactorEnabled")
+    if not isinstance(two_fa_enabled, bool):
+        raise AuthProviderUnavailableError("Invalid two-factor status.")
 
     try:
         user = UserSummary(id=str(record["id"]), email=str(record["email"]))

@@ -73,7 +73,7 @@ async def authenticate_credentials_in_db(email: str, password: str) -> dict[str,
     return {
         "id": user_id,
         "email": user_email,
-        "twoFactorEnabled": bool(user_row.get("twoFactorEnabled", False)),
+        "twoFactorEnabled": user_row.get("twoFactorEnabled"),
     }
 
 
@@ -82,7 +82,7 @@ def get_user_by_id(user_id: str) -> dict[str, object] | None:
         response = (
             _get_supabase_client()
             .table("users")
-            .select("id, role")
+            .select("id, role, twoFactorEnabled")
             .eq("id", user_id)
             .limit(1)
             .execute()

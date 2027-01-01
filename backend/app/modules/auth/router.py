@@ -28,7 +28,11 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 async def login(request: LoginRequest) -> LoginResponse:
     try:
         user, requires_2fa = await authenticate_user(request.email, request.password)
-        access_token = None if requires_2fa else create_access_token(user.id)
+        access_token = (
+            None
+            if requires_2fa
+            else create_access_token(user.id, mfa_verified=False)
+        )
     except InvalidCredentialsError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -70,7 +74,7 @@ async def verify_2fa(request: Verify2FARequest) -> LoginResponse:
             detail=str(exc),
         ) from None
     try:
-        access_token = create_access_token(user.id)
+        access_token = create_access_token(user.id, mfa_verified=True)
     except AuthProviderUnavailableError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

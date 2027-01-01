@@ -23,10 +23,10 @@ def _jwt_secret() -> str:
     return secret
 
 
-def create_access_token(user_id: str) -> str:
+def create_access_token(user_id: str, *, mfa_verified: bool = False) -> str:
     expires_at = datetime.now(timezone.utc) + _TOKEN_LIFETIME
     return jwt.encode(
-        {"sub": user_id, "exp": expires_at},
+        {"sub": user_id, "exp": expires_at, "mfa": mfa_verified},
         _jwt_secret(),
         algorithm="HS256",
     )
@@ -78,4 +78,18 @@ def get_current_user(
             detail="Invalid or expired authentication token.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    two_factor_enabled = user.get("twoFactorEnabled")
+    if not isinstance(two_factor_enabled, bool):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Two-factor authentication status is unavailable.",
+        )
+    if two_factor_enabled and payload.get("mfa") is not True:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Two-factor authentication is required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return user
