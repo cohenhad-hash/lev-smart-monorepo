@@ -48,3 +48,6 @@ app.state.course_draft_persist_callback = persist_course_draft
 from app.modules.ai_assistant.pre_evaluation_router import router as pre_evaluation_router
 app.include_router(pre_evaluation_router)
 
+from app.modules.users.router import router as users_router
+app.include_router(users_router)
+
