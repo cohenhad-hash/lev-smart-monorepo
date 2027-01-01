@@ -30,7 +30,7 @@ the response against the correct version. Never expose `GOOGLE_API_KEY` to the b
 
 ## Configuration
 - `GOOGLE_API_KEY` (required; already used by the existing chat integration)
-- `GEMINI_EVALUATION_MODEL` (optional; defaults to `gemini-2.5-flash`)
+- `GEMINI_EVALUATION_MODEL` (optional; defaults to `gemini-flash-lite-latest`)
 - `AI_EVALUATION_TIMEOUT_SECONDS` (optional; defaults to 10)
 
 The timeout is a limit, not a guarantee of the 10-second/95th-percentile SLA.

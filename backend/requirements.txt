@@ -1,7 +1,12 @@
-﻿fastapi
+fastapi
 uvicorn[standard]
-httpx
+supabase
+pwdlib[argon2]
+email-validator
 google-genai
+httpx
 python-docx
 python-pptx
 python-multipart
+PyJWT
+pytest
