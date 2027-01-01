@@ -21,6 +21,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(auth_router)
@@ -32,12 +33,12 @@ def health_check():
 from app.modules.ai_assistant.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 
-app.include_router(ai_router)
 app.include_router(auth_router)
-
 app.include_router(ai_router)
 app.include_router(courses_router)
 app.include_router(explanation_router)
+from app.modules.ai_assistant.submission_chat_router import router as submission_chat_router
+app.include_router(submission_chat_router)
 app.include_router(analytics_notifications_router)
 
 app.state.course_list_callback = load_courses
@@ -46,3 +47,4 @@ app.state.course_status_persist_callback = persist_course_status
 app.state.course_draft_persist_callback = persist_course_draft
 from app.modules.ai_assistant.pre_evaluation_router import router as pre_evaluation_router
 app.include_router(pre_evaluation_router)
+

@@ -105,7 +105,14 @@ export default function ExplanationPage() {
         </button>
       </form>
 
-      {result && <ExplanationCard explanation={result.explanation} errorLocation={result.error_location} />}
+      {result && (
+        <ExplanationCard
+          explanation={result.explanation}
+          errorLocation={result.error_location}
+          example={result.example}
+          exampleUnavailableMessage={result.example_unavailable_message}
+        />
+      )}
     </div>
   );
 }
