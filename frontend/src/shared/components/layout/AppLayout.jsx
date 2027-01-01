@@ -1,4 +1,6 @@
 import { NavLink } from "react-router-dom";
+import PermissionGate from "../../../features/auth/components/PermissionGate.jsx";
+import { PERMISSIONS } from "../../../features/auth/permissions.js";
 
 export default function AppLayout({ children }) {
   return (
@@ -11,12 +13,16 @@ export default function AppLayout({ children }) {
           <NavLink to="/" end className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
             <span className="nav-icon">⌂</span><span>דף הבית</span>
           </NavLink>
-          <NavLink to="/ai/chat" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
-            <span className="nav-icon">✦</span><span>עוזר AI</span>
-          </NavLink>
-          <NavLink to="/courses/create" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
-            <span className="nav-icon">▤</span><span>קורס חדש</span>
-          </NavLink>
+          <PermissionGate permission={PERMISSIONS.USE_AI}>
+            <NavLink to="/ai/chat" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
+              <span className="nav-icon">✦</span><span>עוזר AI</span>
+            </NavLink>
+          </PermissionGate>
+          <PermissionGate permission={PERMISSIONS.CREATE_COURSES}>
+            <NavLink to="/courses/create" className={({isActive}) => isActive ? "nav-link active" : "nav-link"}>
+              <span className="nav-icon">▤</span><span>קורס חדש</span>
+            </NavLink>
+          </PermissionGate>
         </nav>
         <div className="topbar-note">סביבת למידה חכמה</div>
       </header>
