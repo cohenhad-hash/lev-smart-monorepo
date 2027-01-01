@@ -18,6 +18,8 @@ import ExplanationPage from "../features/ai-assistant/pages/ExplanationPage.jsx"
 import PreEvaluationPage from "../features/ai-assistant/pages/PreEvaluationPage.jsx";
 import RoleProtectedRoute from "../features/auth/components/RoleProtectedRoute.jsx";
 import { PERMISSIONS } from "../features/auth/permissions.js";
+import LecturerDashboardPage from "../features/dashboards/pages/LecturerDashboardPage.jsx";
+import CoursePage from "../features/courses/pages/CoursePage.jsx";
 
 export default function App({ accessToken }) {
   return (
@@ -25,7 +27,7 @@ export default function App({ accessToken }) {
       <AppLayout>
         <Routes>
           <Route path="/" element={<HomePage accessToken={accessToken} />} />
-          <Route path="/" element={<HomePage />} />
+          <Route path="/lecturer-dashboard" element={<LecturerDashboardPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
           <Route path="/register" element={<RegisterPage />} />
@@ -37,7 +39,6 @@ export default function App({ accessToken }) {
               </RoleProtectedRoute>
             }
           />
-
           <Route
             path="/courses/student-picker"
             element={
@@ -96,6 +97,7 @@ export default function App({ accessToken }) {
               </RoleProtectedRoute>
             }
           />
+          <Route path="/courses/:courseId" element={<CoursePage accessToken={accessToken} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>

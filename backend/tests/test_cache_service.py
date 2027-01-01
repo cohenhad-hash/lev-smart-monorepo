@@ -15,6 +15,9 @@ dashboard_mocks = import_module("app.modules.analytics_notifications.dashboard_m
 analytics_notifications_cache_service = import_module(
     "app.modules.analytics_notifications.service"
 ).analytics_notifications_cache_service
+student_progress_cache_key = import_module(
+    "app.modules.analytics_notifications.service"
+).student_progress_cache_key
 
 
 class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
@@ -125,6 +128,23 @@ class AnalyticsNotificationsCacheServiceTest(unittest.TestCase):
             "fresh-value",
         )
         self.assertEqual(loader.call_count, 2)
+
+    def test_student_progress_invalidation_uses_existing_cache_key(self) -> None:
+        student_id = "student-cache-invalidation-test"
+        key = student_progress_cache_key(student_id)
+        unrelated_key = f"{key}-unrelated"
+        self.addCleanup(analytics_notifications_cache_service.delete, key)
+        self.addCleanup(analytics_notifications_cache_service.delete, unrelated_key)
+        analytics_notifications_cache_service.set(key, "stale-progress")
+        analytics_notifications_cache_service.set(unrelated_key, "unrelated")
+
+        analytics_notifications_cache_service.invalidate_student_progress(student_id)
+
+        self.assertIsNone(analytics_notifications_cache_service.get(key))
+        self.assertEqual(
+            analytics_notifications_cache_service.get(unrelated_key),
+            "unrelated",
+        )
 
     def test_disabled_cache_falls_back_to_loader(self) -> None:
         loader = Mock(return_value="loaded-with-cache-disabled")

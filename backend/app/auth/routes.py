@@ -13,7 +13,8 @@ from app.auth.service import (
     assign_user_role,
     register_user,
 )
-from app.modules.auth.security import get_current_user
+from app.modules.auth.dependencies import require_permission
+from app.modules.auth.permissions import Permission
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -45,14 +46,10 @@ def register(registration: RegistrationRequest) -> RegisteredUser:
 )
 def update_user_role(
     payload: RoleAssignmentRequest,
-    current_user: dict[str, object] = Depends(get_current_user),
+    current_user: dict[str, object] = Depends(
+        require_permission(Permission.ROLES_MANAGE)
+    ),
 ) -> RoleAssignmentResponse:
-    if current_user.get("role") != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admins can assign user roles.",
-        )
-
     try:
         return assign_user_role(
             payload.userId,

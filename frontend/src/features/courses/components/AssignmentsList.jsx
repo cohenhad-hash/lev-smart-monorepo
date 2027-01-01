@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getAssignments } from "../services/assignmentsService.js";
 import AssignmentCreateModal from "./AssignmentCreateModal.jsx";
+import AssignmentSubmitModal from "./AssignmentSubmitModal.jsx";
 import "./Assignments.css";
 
 function formatDue(iso) {
@@ -24,14 +25,26 @@ function formatDue(iso) {
  * - courseId: string
  * - accessToken: string
  * - canCreate: boolean (lecturer only)
+ * - items?: array (optional, when provided list is rendered without API calls)
  */
-export default function AssignmentsList({ courseId, accessToken, canCreate = false }) {
-  const [rows, setRows] = useState(null);
+export default function AssignmentsList({ courseId, accessToken, canCreate = false, items = null }) {
+  const [rows, setRows] = useState(items);
   const [error, setError] = useState("");
   const [openCreate, setOpenCreate] = useState(false);
   const [refreshIndex, setRefreshIndex] = useState(0);
+  const [submitAssignment, setSubmitAssignment] = useState(null);
 
+  // Sync external items (mock mode)
   useEffect(() => {
+    if (items) {
+      setRows(items);
+      setError("");
+    }
+  }, [items]);
+
+  // Fetch from API only when no external items were provided
+  useEffect(() => {
+    if (items) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
@@ -48,7 +61,7 @@ export default function AssignmentsList({ courseId, accessToken, canCreate = fal
     }
     load();
     return () => controller.abort();
-  }, [courseId, accessToken, refreshIndex]);
+  }, [courseId, accessToken, refreshIndex, items]);
 
   function onCreated() {
     // ריענון כדי לשמור על סדר כפי שהשרת מחזיר
@@ -82,11 +95,19 @@ export default function AssignmentsList({ courseId, accessToken, canCreate = fal
               <h3><bdi>{a.title}</bdi></h3>
               {a.description && <p className="assignment-meta"><bdi>{a.description}</bdi></p>}
               <p className="assignment-meta">מועד הגשה: {formatDue(a.due_date || a.dueDate)}</p>
-              {a.attachment_url && (
-                <p className="assignment-actions">
+              <p className="assignment-actions">
+                {a.attachment_url && (
                   <a href={a.attachment_url} target="_blank" rel="noopener noreferrer">הצגת קובץ</a>
-                </p>
-              )}
+                )}
+                {!canCreate && (
+                  <>
+                    {" "}
+                    <button type="button" onClick={() => setSubmitAssignment(a)}>
+                      הגש מטלה
+                    </button>
+                  </>
+                )}
+              </p>
             </li>
           ))}
         </ul>
@@ -99,6 +120,14 @@ export default function AssignmentsList({ courseId, accessToken, canCreate = fal
           onCreated={onCreated}
           courseId={courseId}
           accessToken={accessToken}
+        />
+      )}
+
+      {submitAssignment && (
+        <AssignmentSubmitModal
+          open={!!submitAssignment}
+          onClose={() => setSubmitAssignment(null)}
+          assignment={submitAssignment}
         />
       )}
     </section>
